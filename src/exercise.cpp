@@ -1,7 +1,7 @@
 #include "exercise.h"
 
 #include <algorithm>
-#include <array>
+#include <vector>
 #include <cctype>
 #include <exception>
 #include <cstddef>
@@ -179,7 +179,7 @@ public:
 
         switch (mAlgorithm) {
         case CryptoMath::Algorithm::Euclid: {
-            static constexpr array<int, 5> maximumOperands = {
+            const vector<int> maximumOperands = {
                 50, 500, 5'000, 50'000, 1'000'000
             };
             const int maximum = maximumOperands[index];
@@ -189,8 +189,8 @@ public:
             break;
         }
         case CryptoMath::Algorithm::ModularInverse: {
-            static constexpr array<int, 5> minimumModuli = {11, 51, 201, 1'001, 5'001};
-            static constexpr array<int, 5> maximumModuli = {50, 200, 1'000, 5'000, 100'000};
+            const vector<int> minimumModuli = {11, 51, 201, 1'001, 5'001};
+            const vector<int> maximumModuli = {50, 200, 1'000, 5'000, 100'000};
             const int modulus = randomBetween(generator, minimumModuli[index], maximumModuli[index]);
             int value = randomBetween(generator, 1, modulus - 1);
             while (CryptoMath::gcd(value, modulus) != 1) {
@@ -203,10 +203,10 @@ public:
             break;
         }
         case CryptoMath::Algorithm::ModularPower: {
-            static constexpr array<int, 5> minimumModuli = {11, 31, 101, 501, 2'001};
-            static constexpr array<int, 5> maximumModuli = {30, 100, 500, 2'000, 10'000};
-            static constexpr array<int, 5> minimumExponents = {2, 9, 17, 33, 65};
-            static constexpr array<int, 5> maximumExponents = {8, 16, 32, 64, 128};
+            const vector<int> minimumModuli = {11, 31, 101, 501, 2'001};
+            const vector<int> maximumModuli = {30, 100, 500, 2'000, 10'000};
+            const vector<int> minimumExponents = {2, 9, 17, 33, 65};
+            const vector<int> maximumExponents = {8, 16, 32, 64, 128};
             const int modulus = randomBetween(generator, minimumModuli[index], maximumModuli[index]);
             const int base = randomBetween(generator, 2, modulus - 1);
             const int exponent = randomBetween(generator, minimumExponents[index],
@@ -216,7 +216,7 @@ public:
             break;
         }
         case CryptoMath::Algorithm::EulerTotient: {
-            static constexpr array<int, 25> primes = {
+            const vector<int> primes = {
                 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41,
                 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97
             };
