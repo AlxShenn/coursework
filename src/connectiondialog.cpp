@@ -114,14 +114,21 @@ void ConnectionDialog::connectToDatabase()
     QString error;
     Database &database = Database::instance();
     database.close();
-    if (!database.open(candidate, error) || !database.checkSchema(error)) {
+    if (!database.open(candidate, error)) {
         database.close();
         showError(error);
         return;
     }
-    if (!ConnectionSettingsStore::save(candidate, error)) {
+    error = database.checkSchema();
+    if (!error.isEmpty()) {
         database.close();
         showError(error);
+        return;
+    }
+    const QString saveError = ConnectionSettingsStore::save(candidate);
+    if (!saveError.isEmpty()) {
+        database.close();
+        showError(saveError);
         return;
     }
 

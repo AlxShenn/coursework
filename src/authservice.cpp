@@ -159,36 +159,44 @@ bool run(QSqlQuery &query, const QString &sql, const QVariantList &binds, QStrin
 
 } // namespace
 
-bool AuthService::hasAccounts(bool &hasAccountsResult, QString &error) const
+bool AuthService::accountExists(const QString &condition, bool &result,
+                                QString &error) const
 {
-    error.clear();
+    // condition формируется только внутри этого файла и не содержит данных пользователя.
     QSqlQuery query(Database::instance().connection());
-    if (!query.exec(QString("SELECT EXISTS (SELECT 1 FROM app_user LIMIT 1)"))) {
+    const QString sql = QString("SELECT EXISTS (SELECT 1 FROM app_user WHERE %1)").arg(condition);
+    if (!query.exec(sql)) {
         error = Database::userMessage(query.lastError());
         return false;
     }
     if (!query.next()) {
-        error = QString("Не удалось проверить список учётных записей.");
         return false;
     }
-    hasAccountsResult = query.value(0).toBool();
+    result = query.value(0).toBool();
+    return true;
+}
+
+bool AuthService::hasAccounts(bool &hasAccountsResult, QString &error) const
+{
+    error.clear();
+    if (!accountExists(QString("TRUE"), hasAccountsResult, error)) {
+        if (error.isEmpty()) {
+            error = QString("Не удалось проверить список учётных записей.");
+        }
+        return false;
+    }
     return true;
 }
 
 bool AuthService::hasTeacher(bool &hasTeacherResult, QString &error) const
 {
     error.clear();
-    QSqlQuery query(Database::instance().connection());
-    if (!query.exec(QString(
-            "SELECT EXISTS (SELECT 1 FROM app_user WHERE role = 'teacher')"))) {
-        error = Database::userMessage(query.lastError());
+    if (!accountExists(QString("role = 'teacher'"), hasTeacherResult, error)) {
+        if (error.isEmpty()) {
+            error = QString("Не удалось проверить учётную запись преподавателя.");
+        }
         return false;
     }
-    if (!query.next()) {
-        error = QString("Не удалось проверить учётную запись преподавателя.");
-        return false;
-    }
-    hasTeacherResult = query.value(0).toBool();
     return true;
 }
 

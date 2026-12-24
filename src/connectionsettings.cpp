@@ -179,21 +179,21 @@ bool ConnectionSettingsStore::hasConnectionProfile()
     return store.contains(QString("database/host"));
 }
 
-bool ConnectionSettingsStore::save(const ConnectionSettings &settings, QString &error)
+QString ConnectionSettingsStore::save(const ConnectionSettings &settings)
 {
-    error.clear();
+    QString error;
     if (settings.host.trimmed().isEmpty() || settings.databaseName.trimmed().isEmpty() ||
         settings.userName.trimmed().isEmpty() || settings.port < 1 || settings.port > 65535) {
         error = QString("Заполните адрес, порт, имя базы и пользователя.");
-        return false;
+        return error;
     }
     if (hasNewline(settings.host) || hasNewline(settings.databaseName) ||
         hasNewline(settings.userName)) {
         error = QString("Параметры подключения содержат недопустимые символы.");
-        return false;
+        return error;
     }
     if (!ensurePrivateConfigDirectory(error)) {
-        return false;
+        return error;
     }
 
     QSettings store(settingsFilePath(), QSettings::IniFormat);
@@ -206,25 +206,25 @@ bool ConnectionSettingsStore::save(const ConnectionSettings &settings, QString &
     store.sync();
     if (store.status() != QSettings::NoError) {
         error = QString("Не удалось сохранить настройки подключения.");
-        return false;
+        return error;
     }
 #if defined(Q_OS_UNIX)
     if (!QFile::setPermissions(store.fileName(),
                                QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
         error = QString("Не удалось защитить файл настроек подключения.");
-        return false;
+        return error;
     }
 #endif
 
     if (settings.rememberPassword && !settings.password.isEmpty()) {
         if (!writePasswordFile(settings, error)) {
-            return false;
+            return error;
         }
         qputenv("PGPASSFILE", QFile::encodeName(passwordFilePath()));
     } else if (!settings.rememberPassword && !removePasswordFile(error)) {
-        return false;
+        return error;
     }
-    return true;
+    return QString();
 }
 
 void ConnectionSettingsStore::prepareLibpq()

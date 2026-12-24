@@ -22,6 +22,9 @@ private:
     void loadTopic(int row);
     void importLesson();
     void exportLesson();
+    // Общий для импорта/экспорта диалог выбора .md-файла; пустая строка = отказ.
+    QString chooseMarkdownFile(const QString &title, const QString &defaultName,
+                               bool forSaving);
 
     User mUser;
     LessonRepository mRepository;

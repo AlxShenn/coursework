@@ -19,7 +19,8 @@ class ConnectionSettingsStore {
 public:
     static ConnectionSettings load();
     static bool hasConnectionProfile();
-    static bool save(const ConnectionSettings &settings, QString &error);
+    // В отличие от репозиториев, возвращает текст ошибки (пустая строка = успех).
+    static QString save(const ConnectionSettings &settings);
     static void prepareLibpq();
     static QString teacherSetupToken();
     static void clearTeacherSetupToken();
