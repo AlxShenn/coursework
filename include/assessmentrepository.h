@@ -6,6 +6,8 @@
 #include <QString>
 #include <vector>
 
+using namespace std;
+
 struct AssessmentVariant {
     std::vector<ExerciseSpec> questions;
 };
@@ -61,7 +63,7 @@ struct StudentAssessmentResult {
     std::vector<AssessmentQuestionResult> questions;
 };
 
-class AssessmentRepository final {
+class AssessmentRepository {
 public:
     bool ensureBuiltInTests(QString &error) const;
     std::vector<AssessmentSummary> listForStudent(qint64 studentId, QString &error) const;

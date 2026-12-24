@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+using namespace std;
+
 namespace {
 
 void require(bool condition, const std::string &message)
