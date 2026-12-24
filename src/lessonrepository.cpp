@@ -14,8 +14,6 @@
 
 using namespace std;
 
-namespace {
-
 struct BuiltInLesson {
     const char *key;
     const char *title;
@@ -32,7 +30,7 @@ const BuiltInLesson builtInLessons[] = {
     {"cpp-examples", "Реализация на C++", ":/lectures/cpp_examples.md"}
 };
 
-bool run(QSqlQuery &query, const QString &sql, const QVariantList &binds, QString &error)
+bool runLessonQuery(QSqlQuery &query, const QString &sql, const QVariantList &binds, QString &error)
 {
     if (!query.prepare(sql)) {
         error = Database::userMessage(query.lastError());
@@ -47,8 +45,6 @@ bool run(QSqlQuery &query, const QString &sql, const QVariantList &binds, QStrin
     }
     return true;
 }
-
-} // namespace
 
 bool LessonRepository::ensureBuiltInLessons(QString &error) const
 {
@@ -154,7 +150,7 @@ QString LessonRepository::addImported(const QString &title, const QString &markd
 
     // Проверка role = 'teacher' в самом SQL не даёт импортировать лекцию под чужим id.
     QSqlQuery query(Database::instance().connection());
-    if (!run(query,
+    if (!runLessonQuery(query,
              QString("INSERT INTO lesson (lesson_key, title, content_md, is_builtin, created_by) "
                             "SELECT ?, ?, ?, FALSE, user_id FROM app_user "
                             "WHERE user_id = ? AND role = 'teacher'"),

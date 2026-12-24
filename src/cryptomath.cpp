@@ -5,8 +5,6 @@
 using namespace std;
 
 namespace CryptoMath {
-namespace {
-
 const map<Algorithm, AlgorithmInfo> algorithms = {
     {Algorithm::Euclid,
      {"euclid", "Алгоритм Евклида", "Нахождение наибольшего общего делителя двух чисел."}},
@@ -62,8 +60,6 @@ string divisionLine(int64_t a, int64_t b, int64_t q, int64_t r)
     return to_string(a) + " = " + to_string(q) + " * " +
            to_string(b) + " + " + to_string(r);
 }
-
-} // namespace
 
 const map<Algorithm, AlgorithmInfo> &algorithmCatalog()
 {

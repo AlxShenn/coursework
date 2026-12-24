@@ -9,8 +9,6 @@
 
 using namespace std;
 
-namespace {
-
 // Коды SQLSTATE приходят от PostgreSQL через драйвер Qt QPSQL (обёртку над libpq).
 // Пользователю показываем понятное сообщение вместо сырого текста ошибки сервера.
 QString userMessageForCode(const QString &code)
@@ -33,8 +31,6 @@ QString userMessageForCode(const QString &code)
     }
     return "Не удалось выполнить действие. Повторите попытку или обратитесь к администратору.";
 }
-
-} // namespace
 
 Database &Database::instance()
 {

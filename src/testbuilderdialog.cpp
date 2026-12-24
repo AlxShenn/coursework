@@ -29,8 +29,6 @@
 
 using namespace std;
 
-namespace {
-
 const ExerciseStrategy *strategyAt(int index)
 {
     const vector<const ExerciseStrategy *> strategies =
@@ -95,8 +93,6 @@ private:
     ExerciseData mData;
     QLabel *mError = nullptr;
 };
-
-} // namespace
 
 TestBuilderDialog::TestBuilderDialog(QWidget *parent)
     : QDialog(parent)

@@ -10,8 +10,6 @@
 
 using namespace std;
 
-namespace {
-
 QString appConfigDirectory()
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
@@ -139,8 +137,6 @@ bool hasNewline(const QString &text)
 {
     return text.contains('\n') || text.contains('\r');
 }
-
-} // namespace
 
 ConnectionSettings ConnectionSettingsStore::load()
 {

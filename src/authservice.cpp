@@ -17,7 +17,6 @@
 
 using namespace std;
 
-namespace {
 constexpr int saltLength = 16;
 constexpr int hashLength = 32;
 constexpr int pbkdf2Iterations = 210'000;
@@ -141,7 +140,7 @@ bool createAccount(const QString &username, const QString &password, UserRole ro
 
 // Граница C++/Qt → SQL: запросы идут через QSqlQuery(QPSQL), параметры связываются
 // через addBindValue, а не подставляются в текст SQL.
-bool run(QSqlQuery &query, const QString &sql, const QVariantList &binds, QString &error)
+bool runAuthQuery(QSqlQuery &query, const QString &sql, const QVariantList &binds, QString &error)
 {
     if (!query.prepare(sql)) {
         error = Database::userMessage(query.lastError());
@@ -156,8 +155,6 @@ bool run(QSqlQuery &query, const QString &sql, const QVariantList &binds, QStrin
     }
     return true;
 }
-
-} // namespace
 
 bool AuthService::accountExists(const QString &condition, bool &result,
                                 QString &error) const
@@ -241,7 +238,7 @@ optional<User> AuthService::authenticate(const QString &username, const QString 
     error.clear();
     const QString normalizedUsername = username.trimmed();
     QSqlQuery query(Database::instance().connection());
-    if (!run(query,
+    if (!runAuthQuery(query,
              QString("SELECT user_id, username, password_salt, password_hash, "
                             "password_iterations, role FROM app_user WHERE username = ?"),
              {normalizedUsername}, error)) {

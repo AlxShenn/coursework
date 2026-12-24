@@ -15,8 +15,6 @@
 
 using namespace std;
 
-namespace {
-
 void require(bool condition, const string &message)
 {
     if (!condition) {
@@ -63,8 +61,6 @@ void reject(const CryptoMath::Input &input)
     string error;
     require(!CryptoMath::solve(input, solution, error), "некорректный ввод отклонён");
     require(!error.empty(), "для неверного ввода сформировано объяснение ошибки");
-}
-
 }
 
 int main()
