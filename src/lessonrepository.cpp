@@ -12,6 +12,8 @@
 
 #include <utility>
 
+using namespace std;
+
 namespace {
 
 struct BuiltInLesson {
@@ -61,18 +63,18 @@ bool LessonRepository::ensureBuiltInLessons(QString &error) const
         QFile file(QString::fromUtf8(lesson.resource));
         if (!file.open(QIODevice::ReadOnly)) {
             database.rollback();
-            error = QStringLiteral("Не удалось прочитать встроенную лекцию: %1").arg(file.fileName());
+            error = QString("Не удалось прочитать встроенную лекцию: %1").arg(file.fileName());
             return false;
         }
         const QByteArray content = file.readAll();
         if (content.isEmpty() || content.size() > 1024 * 1024) {
             database.rollback();
-            error = QStringLiteral("Встроенная лекция пуста или превышает допустимый размер.");
+            error = QString("Встроенная лекция пуста или превышает допустимый размер.");
             return false;
         }
         QSqlQuery query(database);
         if (!run(query,
-                 QStringLiteral("INSERT INTO lesson (lesson_key, title, content_md, is_builtin) "
+                 QString("INSERT INTO lesson (lesson_key, title, content_md, is_builtin) "
                                 "VALUES (?, ?, ?, TRUE) ON CONFLICT (lesson_key) DO NOTHING"),
                  {QString::fromUtf8(lesson.key), QString::fromUtf8(lesson.title),
                   QString::fromUtf8(content)},
@@ -94,7 +96,7 @@ std::vector<LessonRecord> LessonRepository::list(QString &error) const
     error.clear();
     std::vector<LessonRecord> result;
     QSqlQuery query(Database::instance().connection());
-    if (!query.exec(QStringLiteral(
+    if (!query.exec(QString(
             "SELECT title, content_md "
             "FROM lesson ORDER BY is_builtin DESC, "
             "CASE lesson_key WHEN 'algebra' THEN 1 WHEN 'modular-arithmetic' THEN 2 "
@@ -119,36 +121,36 @@ bool LessonRepository::addImported(const QString &title, const QString &markdown
     const QString cleanTitle = title.trimmed();
     const QByteArray content = markdown.toUtf8();
     if (teacherId <= 0) {
-        error = QStringLiteral("Импорт лекций доступен только преподавателю.");
+        error = QString("Импорт лекций доступен только преподавателю.");
         return false;
     }
     if (cleanTitle.isEmpty() || cleanTitle.size() > 200) {
-        error = QStringLiteral("Название лекции должно содержать от 1 до 200 символов.");
+        error = QString("Название лекции должно содержать от 1 до 200 символов.");
         return false;
     }
     if (content.isEmpty() || content.size() > 1024 * 1024) {
-        error = QStringLiteral("Файл Markdown должен быть непустым и не превышать 1 МиБ.");
+        error = QString("Файл Markdown должен быть непустым и не превышать 1 МиБ.");
         return false;
     }
     if (content.contains('\0')) {
-        error = QStringLiteral("Текст лекции не может содержать нулевой байт.");
+        error = QString("Текст лекции не может содержать нулевой байт.");
         return false;
     }
 
     // Проверка role = 'teacher' в самом SQL не даёт импортировать лекцию под чужим id.
     QSqlQuery query(Database::instance().connection());
     if (!run(query,
-             QStringLiteral("INSERT INTO lesson (lesson_key, title, content_md, is_builtin, created_by) "
+             QString("INSERT INTO lesson (lesson_key, title, content_md, is_builtin, created_by) "
                             "SELECT ?, ?, ?, FALSE, user_id FROM app_user "
                             "WHERE user_id = ? AND role = 'teacher'"),
-             {QStringLiteral("imported-%1").arg(
+             {QString("imported-%1").arg(
                   QUuid::createUuid().toString(QUuid::WithoutBraces)),
               cleanTitle, markdown, teacherId},
              error)) {
         return false;
     }
     if (query.numRowsAffected() != 1) {
-        error = QStringLiteral("Импорт лекций доступен только преподавателю.");
+        error = QString("Импорт лекций доступен только преподавателю.");
         return false;
     }
     return true;

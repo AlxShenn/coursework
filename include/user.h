@@ -2,6 +2,9 @@
 
 #include <QString>
 #include <QtGlobal>
+#include <string>
+
+using namespace std;
 
 enum class UserRole {
     Student,

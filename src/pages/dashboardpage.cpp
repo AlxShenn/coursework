@@ -9,6 +9,8 @@
 
 #include <utility>
 
+using namespace std;
+
 DashboardPage::DashboardPage(NavigateCallback navigate, QWidget *parent)
     : QWidget(parent), mNavigate(std::move(navigate))
 {
@@ -16,11 +18,11 @@ DashboardPage::DashboardPage(NavigateCallback navigate, QWidget *parent)
     layout->setContentsMargins(32, 28, 32, 28);
     layout->setSpacing(16);
 
-    auto *title = new QLabel(QStringLiteral("CryptoMath Educator"), this);
-    title->setObjectName(QStringLiteral("title"));
+    auto *title = new QLabel(QString("CryptoMath Educator"), this);
+    title->setObjectName(QString("title"));
 
     auto *lead = new QLabel(
-        QStringLiteral("Учебная программа по математическим основам криптографии.\n\n"
+        QString("Учебная программа по математическим основам криптографии.\n\n"
                        "В разделе «Лекции» разобраны пять тем: алгебраические структуры, "
                        "сравнения по модулю, простые числа и функция Эйлера, алгоритм "
                        "Евклида и реализация на C++. В разделе «Практика» можно решать "
@@ -28,19 +30,19 @@ DashboardPage::DashboardPage(NavigateCallback navigate, QWidget *parent)
     lead->setWordWrap(true);
 
     auto *buttons = new QHBoxLayout;
-    auto *practice = new QPushButton(QStringLiteral("Начать практику"), this);
-    auto *theory = new QPushButton(QStringLiteral("Открыть лекции"), this);
-    auto *testing = new QPushButton(QStringLiteral("Перейти к тестам"), this);
+    auto *practice = new QPushButton(QString("Начать практику"), this);
+    auto *theory = new QPushButton(QString("Открыть лекции"), this);
+    auto *testing = new QPushButton(QString("Перейти к тестам"), this);
     buttons->addWidget(practice);
     buttons->addWidget(theory);
     buttons->addWidget(testing);
     buttons->addStretch();
 
     auto *note = new QLabel(
-        QStringLiteral("Лекции, тесты и результаты доступны всей учебной группе."),
+        QString("Лекции, тесты и результаты доступны всей учебной группе."),
         this);
     note->setWordWrap(true);
-    note->setObjectName(QStringLiteral("hint"));
+    note->setObjectName(QString("hint"));
 
     layout->addWidget(title);
     layout->addWidget(lead);

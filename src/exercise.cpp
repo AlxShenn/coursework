@@ -10,6 +10,8 @@
 #include <sstream>
 #include <utility>
 
+using namespace std;
+
 namespace {
 
 std::string trim(const std::string &text)
@@ -55,7 +57,7 @@ int randomBetween(std::mt19937 &generator, int minimum, int maximum)
     return distribution(generator);
 }
 
-class CryptoMathStrategy final : public ExerciseStrategy {
+class CryptoMathStrategy : public ExerciseStrategy {
 public:
     explicit CryptoMathStrategy(CryptoMath::Algorithm algorithm)
         : mAlgorithm(algorithm)
@@ -304,7 +306,7 @@ bool parseRational(const std::string &text, std::int64_t &numerator, std::int64_
     return true;
 }
 
-class ContinuedFractionStrategy final : public ExerciseStrategy {
+class ContinuedFractionStrategy : public ExerciseStrategy {
 public:
     std::string id() const override
     {

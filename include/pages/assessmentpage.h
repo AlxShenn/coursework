@@ -6,11 +6,13 @@
 #include <QWidget>
 #include <vector>
 
+using namespace std;
+
 class QLabel;
 class QPushButton;
 class QTableWidget;
 
-class AssessmentPage final : public QWidget {
+class AssessmentPage : public QWidget {
 public:
     explicit AssessmentPage(User user, QWidget *parent = nullptr);
     void refresh();

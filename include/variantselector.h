@@ -5,6 +5,8 @@
 #include <iterator>
 #include <vector>
 
+using namespace std;
+
 namespace AssessmentVariantSelection {
 
 inline std::size_t nextVariantIndex(const std::vector<int> &assignmentCounts)

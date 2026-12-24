@@ -6,12 +6,14 @@
 #include <QWidget>
 #include <vector>
 
+using namespace std;
+
 class QLabel;
 class QListWidget;
 class QPushButton;
 class QTextBrowser;
 
-class TheoryPage final : public QWidget {
+class TheoryPage : public QWidget {
 public:
     explicit TheoryPage(User user, QWidget *parent = nullptr);
     void refresh();

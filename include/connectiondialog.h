@@ -3,13 +3,16 @@
 #include "connectionsettings.h"
 
 #include <QDialog>
+#include <string>
+
+using namespace std;
 
 class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QSpinBox;
 
-class ConnectionDialog final : public QDialog {
+class ConnectionDialog : public QDialog {
 public:
     explicit ConnectionDialog(const ConnectionSettings &settings,
                               const QString &initialError,

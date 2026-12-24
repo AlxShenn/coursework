@@ -19,17 +19,19 @@
 
 #include <utility>
 
+using namespace std;
+
 MainWindow::MainWindow(User user, QWidget *parent)
     : QMainWindow(parent), mUser(std::move(user))
 {
     const QString role = mUser.role == UserRole::Teacher
-        ? QStringLiteral("преподаватель") : QStringLiteral("студент");
-    setWindowTitle(QStringLiteral("CryptoMath Educator — %1 (%2)").arg(mUser.username, role));
+        ? QString("преподаватель") : QString("студент");
+    setWindowTitle(QString("CryptoMath Educator — %1 (%2)").arg(mUser.username, role));
     setMinimumSize(900, 600);
     resize(1100, 720);
     buildInterface();
     statusBar()->showMessage(
-        QStringLiteral("Профиль: %1 · Роль: %2").arg(mUser.username, role));
+        QString("Профиль: %1 · Роль: %2").arg(mUser.username, role));
     navigateTo(0);
 }
 
@@ -41,22 +43,22 @@ void MainWindow::buildInterface()
     root->setSpacing(0);
 
     mNavigation = new QListWidget(central);
-    mNavigation->setObjectName(QStringLiteral("navigation"));
+    mNavigation->setObjectName(QString("navigation"));
     mNavigation->setFixedWidth(220);
     mPages = new QStackedWidget(central);
 
     if (mUser.role == UserRole::Teacher) {
-        mNavigation->addItem(QStringLiteral("Лекции"));
-        mNavigation->addItem(QStringLiteral("Тесты и результаты"));
+        mNavigation->addItem(QString("Лекции"));
+        mNavigation->addItem(QString("Тесты и результаты"));
         mTheoryPage = new TheoryPage(mUser, mPages);
         mAssessmentPage = new AssessmentPage(mUser, mPages);
         mPages->addWidget(mTheoryPage);
         mPages->addWidget(mAssessmentPage);
     } else {
-        mNavigation->addItem(QStringLiteral("Начало"));
-        mNavigation->addItem(QStringLiteral("Лекции"));
-        mNavigation->addItem(QStringLiteral("Практика"));
-        mNavigation->addItem(QStringLiteral("Тестирование"));
+        mNavigation->addItem(QString("Начало"));
+        mNavigation->addItem(QString("Лекции"));
+        mNavigation->addItem(QString("Практика"));
+        mNavigation->addItem(QString("Тестирование"));
         mDashboardPage = new DashboardPage(
             [this](int index) { navigateTo(index); }, mPages);
         mTheoryPage = new TheoryPage(mUser, mPages);
@@ -74,31 +76,31 @@ void MainWindow::buildInterface()
     connect(mNavigation, &QListWidget::currentRowChanged,
             this, [this](int row) { navigateTo(row); });
 
-    QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("Файл"));
-    QAction *logoutAction = fileMenu->addAction(QStringLiteral("Выйти из профиля…"));
+    QMenu *fileMenu = menuBar()->addMenu(QString("Файл"));
+    QAction *logoutAction = fileMenu->addAction(QString("Выйти из профиля…"));
     connect(logoutAction, &QAction::triggered, this, [this] {
-        if (QMessageBox::question(this, QStringLiteral("Выход из профиля"),
-                QStringLiteral("Завершить текущий сеанс? Результаты и профиль сохранятся."),
+        if (QMessageBox::question(this, QString("Выход из профиля"),
+                QString("Завершить текущий сеанс? Результаты и профиль сохранятся."),
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
             emit logoutRequested();
         }
     });
     fileMenu->addSeparator();
-    QAction *quitAction = fileMenu->addAction(QStringLiteral("Выход"));
+    QAction *quitAction = fileMenu->addAction(QString("Выход"));
     connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
-    QMenu *helpMenu = menuBar()->addMenu(QStringLiteral("Справка"));
-    QAction *guideAction = helpMenu->addAction(QStringLiteral("Руководство"));
+    QMenu *helpMenu = menuBar()->addMenu(QString("Справка"));
+    QAction *guideAction = helpMenu->addAction(QString("Руководство"));
     connect(guideAction, &QAction::triggered, this, [this] {
         const QString text = mUser.role == UserRole::Teacher
-            ? QStringLiteral("Просматривайте лекции, импортируйте и экспортируйте их в Markdown, создавайте тесты с ручными или случайными заданиями. Опубликованные тесты доступны студентам учебной группы.")
-            : QStringLiteral("Изучайте лекции, тренируйтесь и проходите тесты. Самостоятельные тесты можно повторять; назначенные тесты сдаются один раз. Подробные результаты доступны в разделе «Мои результаты».");
-        QMessageBox::information(this, QStringLiteral("Руководство"), text);
+            ? QString("Просматривайте лекции, импортируйте и экспортируйте их в Markdown, создавайте тесты с ручными или случайными заданиями. Опубликованные тесты доступны студентам учебной группы.")
+            : QString("Изучайте лекции, тренируйтесь и проходите тесты. Самостоятельные тесты можно повторять; назначенные тесты сдаются один раз. Подробные результаты доступны в разделе «Мои результаты».");
+        QMessageBox::information(this, QString("Руководство"), text);
     });
-    QAction *aboutAction = helpMenu->addAction(QStringLiteral("О программе"));
+    QAction *aboutAction = helpMenu->addAction(QString("О программе"));
     connect(aboutAction, &QAction::triggered, this, [this] {
-        QMessageBox::about(this, QStringLiteral("О программе CryptoMath Educator"),
-            QStringLiteral("CryptoMath Educator\n"
+        QMessageBox::about(this, QString("О программе CryptoMath Educator"),
+            QString("CryptoMath Educator\n"
                            "Учебная программа по математическим основам криптографии.\n\n"
                            "Профили преподавателя и студента, лекции, практика и тестирование."));
     });

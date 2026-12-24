@@ -15,6 +15,8 @@
 
 #include <optional>
 
+using namespace std;
+
 namespace {
 constexpr int saltLength = 16;
 constexpr int hashLength = 32;
@@ -80,20 +82,20 @@ bool createAccount(const QString &username, const QString &password, UserRole ro
                    User &createdUser, QString &error)
 {
     const QString normalizedUsername = username.trimmed();
-    static const QRegularExpression validUsername(QStringLiteral("^[A-Za-z0-9_.-]{3,32}$"));
+    static const QRegularExpression validUsername(QString("^[A-Za-z0-9_.-]{3,32}$"));
     if (!validUsername.match(normalizedUsername).hasMatch()) {
-        error = QStringLiteral("Логин должен содержать 3–32 символа: латинские буквы, цифры, точку, дефис или подчёркивание.");
+        error = QString("Логин должен содержать 3–32 символа: латинские буквы, цифры, точку, дефис или подчёркивание.");
         return false;
     }
     if (password.size() < 8 || password.size() > 256) {
-        error = QStringLiteral("Пароль должен содержать от 8 до 256 символов.");
+        error = QString("Пароль должен содержать от 8 до 256 символов.");
         return false;
     }
 
     const QByteArray salt = makeSalt();
     const QByteArray hash = derivePassword(password, salt, pbkdf2Iterations);
     QSqlQuery query(Database::instance().connection());
-    if (!query.prepare(QStringLiteral(
+    if (!query.prepare(QString(
             "INSERT INTO app_user (username, password_salt, password_hash, password_iterations, role) "
             "VALUES (?, ?, ?, ?, ?) RETURNING user_id"))) {
         error = Database::userMessage(query.lastError());
@@ -103,17 +105,17 @@ bool createAccount(const QString &username, const QString &password, UserRole ro
     query.addBindValue(salt);
     query.addBindValue(hash);
     query.addBindValue(pbkdf2Iterations);
-    query.addBindValue(role == UserRole::Teacher ? QStringLiteral("teacher")
-                                                 : QStringLiteral("student"));
+    query.addBindValue(role == UserRole::Teacher ? QString("teacher")
+                                                 : QString("student"));
     if (!query.exec()) {
         const QSqlError cause = query.lastError();
-        if (cause.nativeErrorCode() == QStringLiteral("23505") &&
+        if (cause.nativeErrorCode() == QString("23505") &&
             role == UserRole::Teacher) {
             QSqlQuery teacherQuery(Database::instance().connection());
-            if (teacherQuery.exec(QStringLiteral(
+            if (teacherQuery.exec(QString(
                     "SELECT EXISTS (SELECT 1 FROM app_user WHERE role = 'teacher')")) &&
                 teacherQuery.next() && teacherQuery.value(0).toBool()) {
-                error = QStringLiteral("Аккаунт преподавателя уже зарегистрирован в этой учебной группе.");
+                error = QString("Аккаунт преподавателя уже зарегистрирован в этой учебной группе.");
             } else {
                 error = Database::userMessage(cause);
             }
@@ -123,7 +125,7 @@ bool createAccount(const QString &username, const QString &password, UserRole ro
         return false;
     }
     if (!query.next()) {
-        error = QStringLiteral("Не удалось создать аккаунт. Повторите попытку.");
+        error = QString("Не удалось создать аккаунт. Повторите попытку.");
         return false;
     }
 
@@ -157,12 +159,12 @@ bool AuthService::hasAccounts(bool &hasAccountsResult, QString &error) const
 {
     error.clear();
     QSqlQuery query(Database::instance().connection());
-    if (!query.exec(QStringLiteral("SELECT EXISTS (SELECT 1 FROM app_user LIMIT 1)"))) {
+    if (!query.exec(QString("SELECT EXISTS (SELECT 1 FROM app_user LIMIT 1)"))) {
         error = Database::userMessage(query.lastError());
         return false;
     }
     if (!query.next()) {
-        error = QStringLiteral("Не удалось проверить список учётных записей.");
+        error = QString("Не удалось проверить список учётных записей.");
         return false;
     }
     hasAccountsResult = query.value(0).toBool();
@@ -173,13 +175,13 @@ bool AuthService::hasTeacher(bool &hasTeacherResult, QString &error) const
 {
     error.clear();
     QSqlQuery query(Database::instance().connection());
-    if (!query.exec(QStringLiteral(
+    if (!query.exec(QString(
             "SELECT EXISTS (SELECT 1 FROM app_user WHERE role = 'teacher')"))) {
         error = Database::userMessage(query.lastError());
         return false;
     }
     if (!query.next()) {
-        error = QStringLiteral("Не удалось проверить учётную запись преподавателя.");
+        error = QString("Не удалось проверить учётную запись преподавателя.");
         return false;
     }
     hasTeacherResult = query.value(0).toBool();
@@ -203,13 +205,13 @@ bool AuthService::registerTeacher(const QString &username, const QString &passwo
         return false;
     }
     if (exists) {
-        error = QStringLiteral("В этой учебной группе уже зарегистрирован преподаватель.");
+        error = QString("В этой учебной группе уже зарегистрирован преподаватель.");
         return false;
     }
     const QByteArray configuredCode = ConnectionSettingsStore::teacherSetupToken().toUtf8();
     const QByteArray suppliedCode = setupCode.toUtf8();
     if (configuredCode.size() < 16 || !constantTimeEqual(configuredCode, suppliedCode)) {
-        error = QStringLiteral(
+        error = QString(
             "Неверный код настройки. Введите код длиной не менее 16 символов, "
             "полученный у администратора при настройке подключения.");
         return false;
@@ -228,7 +230,7 @@ std::optional<User> AuthService::authenticate(const QString &username, const QSt
     const QString normalizedUsername = username.trimmed();
     QSqlQuery query(Database::instance().connection());
     if (!run(query,
-             QStringLiteral("SELECT user_id, username, password_salt, password_hash, "
+             QString("SELECT user_id, username, password_salt, password_hash, "
                             "password_iterations, role FROM app_user WHERE username = ?"),
              {normalizedUsername}, error)) {
         return std::nullopt;
@@ -247,7 +249,7 @@ std::optional<User> AuthService::authenticate(const QString &username, const QSt
     const int iterations = query.value(4).toInt();
     if (salt.size() != saltLength || storedHash.size() != hashLength ||
         iterations < minimumIterations || iterations > maximumIterations) {
-        error = QStringLiteral("Параметры проверки учётной записи повреждены. Обратитесь к администратору.");
+        error = QString("Параметры проверки учётной записи повреждены. Обратитесь к администратору.");
         return std::nullopt;
     }
 
@@ -257,13 +259,13 @@ std::optional<User> AuthService::authenticate(const QString &username, const QSt
     }
 
     const QString role = query.value(5).toString();
-    if (role != QStringLiteral("student") && role != QStringLiteral("teacher")) {
-        error = QStringLiteral("Для учётной записи назначена неизвестная роль.");
+    if (role != QString("student") && role != QString("teacher")) {
+        error = QString("Для учётной записи назначена неизвестная роль.");
         return std::nullopt;
     }
     User user;
     user.id = query.value(0).toLongLong();
     user.username = query.value(1).toString();
-    user.role = role == QStringLiteral("teacher") ? UserRole::Teacher : UserRole::Student;
+    user.role = role == QString("teacher") ? UserRole::Teacher : UserRole::Student;
     return user;
 }

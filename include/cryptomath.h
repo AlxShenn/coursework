@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+using namespace std;
+
 namespace CryptoMath {
 
 constexpr std::int64_t maximumOperand = 1'000'000'000;
