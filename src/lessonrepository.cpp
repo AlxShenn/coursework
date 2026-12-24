@@ -91,10 +91,10 @@ bool LessonRepository::ensureBuiltInLessons(QString &error) const
     return true;
 }
 
-std::vector<LessonRecord> LessonRepository::list(QString &error) const
+vector<LessonRecord> LessonRepository::list(QString &error) const
 {
     error.clear();
-    std::vector<LessonRecord> result;
+    vector<LessonRecord> result;
     QSqlQuery query(Database::instance().connection());
     if (!query.exec(QString(
             "SELECT title, content_md "
@@ -109,7 +109,7 @@ std::vector<LessonRecord> LessonRepository::list(QString &error) const
         LessonRecord lesson;
         lesson.title = query.value(0).toString();
         lesson.markdown = query.value(1).toString();
-        result.push_back(std::move(lesson));
+        result.push_back(move(lesson));
     }
     return result;
 }

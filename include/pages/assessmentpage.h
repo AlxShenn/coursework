@@ -25,7 +25,7 @@ private:
 
     User mUser;
     AssessmentRepository mRepository;
-    std::vector<AssessmentSummary> mTests;
+    vector<AssessmentSummary> mTests;
     QTableWidget *mTable = nullptr;
     QLabel *mFeedback = nullptr;
     QPushButton *mStartButton = nullptr;

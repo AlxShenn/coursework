@@ -9,12 +9,12 @@
 using namespace std;
 
 struct AssessmentVariant {
-    std::vector<ExerciseSpec> questions;
+    vector<ExerciseSpec> questions;
 };
 
 struct AssessmentDefinition {
     QString title;
-    std::vector<AssessmentVariant> variants;
+    vector<AssessmentVariant> variants;
 };
 
 struct AssessmentSummary {
@@ -40,7 +40,7 @@ struct TestSession {
     bool builtIn = false;
     int attemptNumber = 1;
     int variantNumber = 0;
-    std::vector<ExerciseSpec> questions;
+    vector<ExerciseSpec> questions;
 };
 
 struct AssessmentResult {
@@ -49,7 +49,7 @@ struct AssessmentResult {
     int attemptNumber = 0;
     int variantNumber = 0;
     QDateTime submittedAt;
-    std::vector<AssessmentQuestionResult> questions;
+    vector<AssessmentQuestionResult> questions;
 };
 
 struct StudentAssessmentResult {
@@ -60,23 +60,23 @@ struct StudentAssessmentResult {
     int attemptNumber = 0;
     int variantNumber = 0;
     QDateTime submittedAt;
-    std::vector<AssessmentQuestionResult> questions;
+    vector<AssessmentQuestionResult> questions;
 };
 
 class AssessmentRepository {
 public:
     bool ensureBuiltInTests(QString &error) const;
-    std::vector<AssessmentSummary> listForStudent(qint64 studentId, QString &error) const;
-    std::vector<AssessmentSummary> listForTeacher(qint64 teacherId, QString &error) const;
+    vector<AssessmentSummary> listForStudent(qint64 studentId, QString &error) const;
+    vector<AssessmentSummary> listForTeacher(qint64 teacherId, QString &error) const;
     bool createPublished(qint64 teacherId, const AssessmentDefinition &definition,
                          QString &error) const;
     bool start(qint64 studentId, qint64 testId, TestSession &session,
                QString &error) const;
     bool submit(qint64 studentId, const TestSession &session,
-                const std::vector<QString> &answers, AssessmentResult &result,
+                const vector<QString> &answers, AssessmentResult &result,
                 QString &error) const;
-    std::vector<StudentAssessmentResult> resultsForTeacher(qint64 teacherId,
+    vector<StudentAssessmentResult> resultsForTeacher(qint64 teacherId,
                                                            QString &error) const;
-    std::vector<StudentAssessmentResult> resultsForStudent(qint64 studentId,
+    vector<StudentAssessmentResult> resultsForStudent(qint64 studentId,
                                                            QString &error) const;
 };

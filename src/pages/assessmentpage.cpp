@@ -78,9 +78,9 @@ public:
         root->addWidget(buttons);
     }
 
-    std::vector<QString> answers() const
+    vector<QString> answers() const
     {
-        std::vector<QString> result;
+        vector<QString> result;
         result.reserve(mAnswers.size());
         for (const QLineEdit *edit : mAnswers) {
             result.push_back(edit->text().trimmed());
@@ -89,7 +89,7 @@ public:
     }
 
 private:
-    std::vector<QLineEdit *> mAnswers;
+    vector<QLineEdit *> mAnswers;
 };
 
 void setupTable(QTableWidget *table, const QStringList &headers, bool stretchSecondColumn = false)
@@ -153,7 +153,7 @@ void showDetailedResult(QWidget *parent, const StudentAssessmentResult &result,
     table->setRowCount(static_cast<int>(result.questions.size()));
     for (int row = 0; row < static_cast<int>(result.questions.size()); ++row) {
         const AssessmentQuestionResult &question =
-            result.questions.at(static_cast<std::size_t>(row));
+            result.questions.at(static_cast<size_t>(row));
         table->setItem(row, 0, new QTableWidgetItem(QString::number(question.number)));
         table->setItem(row, 1, new QTableWidgetItem(question.statement));
         table->setItem(row, 2, new QTableWidgetItem(
@@ -183,7 +183,7 @@ void showDetailedResult(QWidget *parent, const StudentAssessmentResult &result,
 } // namespace
 
 AssessmentPage::AssessmentPage(User user, QWidget *parent)
-    : QWidget(parent), mUser(std::move(user))
+    : QWidget(parent), mUser(move(user))
 {
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(16, 16, 16, 16);
@@ -259,7 +259,7 @@ void AssessmentPage::refresh()
         : QString("Самостоятельные тесты можно проходить повторно. Назначенный преподавателем тест сдаётся один раз."));
     mTable->setRowCount(static_cast<int>(mTests.size()));
     for (int row = 0; row < static_cast<int>(mTests.size()); ++row) {
-        const AssessmentSummary &test = mTests.at(static_cast<std::size_t>(row));
+        const AssessmentSummary &test = mTests.at(static_cast<size_t>(row));
         // Идентификатор теста прячем в Qt::UserRole первой ячейки, чтобы не показывать его колонкой.
         auto *numberItem = new QTableWidgetItem(QString::number(row + 1));
         numberItem->setData(Qt::UserRole, test.id);
@@ -311,7 +311,7 @@ void AssessmentPage::showResults()
 {
     const bool teacher = mUser.role == UserRole::Teacher;
     QString error;
-    const std::vector<StudentAssessmentResult> results = teacher
+    const vector<StudentAssessmentResult> results = teacher
         ? mRepository.resultsForTeacher(mUser.id, error)
         : mRepository.resultsForStudent(mUser.id, error);
     if (!error.isEmpty()) {
@@ -336,7 +336,7 @@ void AssessmentPage::showResults()
     table->setRowCount(static_cast<int>(results.size()));
     for (int row = 0; row < static_cast<int>(results.size()); ++row) {
         const StudentAssessmentResult &result =
-            results.at(static_cast<std::size_t>(row));
+            results.at(static_cast<size_t>(row));
         table->setItem(row, 0, new QTableWidgetItem(QString::number(row + 1)));
         table->setItem(row, 1, new QTableWidgetItem(result.testTitle));
         if (teacher) {
@@ -364,7 +364,7 @@ void AssessmentPage::showResults()
     const auto showRowDetails = [&dialog, table, &results, teacher] {
         const int row = table->currentRow();
         if (row >= 0 && row < static_cast<int>(results.size())) {
-            showDetailedResult(&dialog, results.at(static_cast<std::size_t>(row)), teacher);
+            showDetailedResult(&dialog, results.at(static_cast<size_t>(row)), teacher);
         }
     };
     connect(detailsButton, &QPushButton::clicked, &dialog, showRowDetails);

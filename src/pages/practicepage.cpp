@@ -47,7 +47,7 @@ PracticePage::PracticePage(QWidget *parent)
     mTypes = new QListWidget(this);
     mTypes->setObjectName(QString("navigation"));
     mTypes->setMinimumWidth(230);
-    const std::vector<const ExerciseStrategy *> strategies = ExerciseRegistry::instance().strategies();
+    const vector<const ExerciseStrategy *> strategies = ExerciseRegistry::instance().strategies();
     for (const ExerciseStrategy *strategy : strategies) {
         mTypes->addItem(QString::fromUtf8(strategy->label().c_str()));
     }
@@ -129,12 +129,12 @@ PracticePage::PracticePage(QWidget *parent)
 
 void PracticePage::selectStrategy(int row)
 {
-    const std::vector<const ExerciseStrategy *> strategies = ExerciseRegistry::instance().strategies();
+    const vector<const ExerciseStrategy *> strategies = ExerciseRegistry::instance().strategies();
     if (row < 0 || row >= static_cast<int>(strategies.size())) {
         mStrategy = nullptr;
         return;
     }
-    mStrategy = strategies.at(static_cast<std::size_t>(row));
+    mStrategy = strategies.at(static_cast<size_t>(row));
     mTitle->setText(QString::fromUtf8(mStrategy->label().c_str()));
     clearFeedback(mFeedback);
     mAnswer->clear();
@@ -177,7 +177,7 @@ void PracticePage::generateRandomProblem()
     updateStatement();
 }
 
-bool PracticePage::readProblem(std::map<std::string, std::string> &values, ExerciseData &data,
+bool PracticePage::readProblem(map<string, string> &values, ExerciseData &data,
                                QString &error) const
 {
     values.clear();
@@ -188,7 +188,7 @@ bool PracticePage::readProblem(std::map<std::string, std::string> &values, Exerc
     for (const auto &entry : mFields) {
         values[entry.first] = entry.second->text().trimmed().toStdString();
     }
-    std::string validationError;
+    string validationError;
     if (!mStrategy->buildData(values, data, validationError)) {
         error = QString::fromUtf8(validationError.c_str());
         return false;
@@ -203,7 +203,7 @@ void PracticePage::updateStatement()
         mStatement->clear();
         return;
     }
-    std::map<std::string, std::string> values;
+    map<string, string> values;
     ExerciseData data;
     QString error;
     if (!readProblem(values, data, error)) {
@@ -215,7 +215,7 @@ void PracticePage::updateStatement()
 
 void PracticePage::checkAnswer()
 {
-    std::map<std::string, std::string> values;
+    map<string, string> values;
     ExerciseData data;
     QString error;
     if (!readProblem(values, data, error)) {

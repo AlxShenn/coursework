@@ -16,6 +16,6 @@ public:
     bool registerTeacher(const QString &username, const QString &password,
                          const QString &setupCode, User &createdUser,
                          QString &error) const;
-    std::optional<User> authenticate(const QString &username, const QString &password,
+    optional<User> authenticate(const QString &username, const QString &password,
                                      QString &error) const;
 };

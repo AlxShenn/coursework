@@ -33,12 +33,12 @@ namespace {
 
 const ExerciseStrategy *strategyAt(int index)
 {
-    const std::vector<const ExerciseStrategy *> strategies =
+    const vector<const ExerciseStrategy *> strategies =
         ExerciseRegistry::instance().strategies();
     if (index < 0 || index >= static_cast<int>(strategies.size())) {
         return nullptr;
     }
-    return strategies.at(static_cast<std::size_t>(index));
+    return strategies.at(static_cast<size_t>(index));
 }
 
 class ManualExerciseDialog : public QDialog {
@@ -69,11 +69,11 @@ public:
 
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
         connect(buttons, &QDialogButtonBox::accepted, this, [this] {
-            std::map<std::string, std::string> values;
+            map<string, string> values;
             for (const auto &entry : mFields) {
                 values[entry.first] = entry.second->text().trimmed().toStdString();
             }
-            std::string error;
+            string error;
             if (!mStrategy->buildData(values, mData, error)) {
                 mError->setText(QString::fromUtf8(error.c_str()));
                 return;
@@ -91,7 +91,7 @@ public:
 
 private:
     const ExerciseStrategy *mStrategy = nullptr;
-    std::map<std::string, QLineEdit *> mFields;
+    map<string, QLineEdit *> mFields;
     ExerciseData mData;
     QLabel *mError = nullptr;
 };
@@ -197,7 +197,7 @@ void TestBuilderDialog::addManualQuestion()
 
 void TestBuilderDialog::chooseType(bool random)
 {
-    const std::vector<const ExerciseStrategy *> strategies =
+    const vector<const ExerciseStrategy *> strategies =
         ExerciseRegistry::instance().strategies();
     QStringList labels;
     for (const ExerciseStrategy *strategy : strategies) {
@@ -227,7 +227,7 @@ void TestBuilderDialog::chooseType(bool random)
         }
         question.data = dialog.data();
     }
-    mQuestions.push_back({std::move(question), randomQuestion});
+    mQuestions.push_back({move(question), randomQuestion});
     refreshTable();
 }
 
@@ -245,7 +245,7 @@ void TestBuilderDialog::refreshTable()
 {
     mQuestionsTable->setRowCount(static_cast<int>(mQuestions.size()));
     for (int row = 0; row < static_cast<int>(mQuestions.size()); ++row) {
-        const BuilderQuestion &item = mQuestions.at(static_cast<std::size_t>(row));
+        const BuilderQuestion &item = mQuestions.at(static_cast<size_t>(row));
         const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(item.question.type);
         mQuestionsTable->setItem(row, 0, new QTableWidgetItem(QString::number(row + 1)));
         mQuestionsTable->setItem(row, 1, new QTableWidgetItem(
@@ -274,7 +274,7 @@ bool TestBuilderDialog::finalizeDefinition()
         return false;
     }
     if (mVariantCount->value() > 1 &&
-        std::none_of(mQuestions.begin(), mQuestions.end(),
+        none_of(mQuestions.begin(), mQuestions.end(),
                      [](const BuilderQuestion &question) { return question.random; })) {
         QMessageBox::warning(this, QString("Варианты теста"),
             QString("Чтобы варианты отличались, добавьте хотя бы одно случайное задание. "
@@ -284,11 +284,11 @@ bool TestBuilderDialog::finalizeDefinition()
 
     mDefinition.title = title;
     mDefinition.variants.clear();
-    const std::uint32_t baseSeed = QRandomGenerator::global()->generate();
-    std::vector<std::set<ExerciseData>> generatedByVariant(mQuestions.size());
+    const uint32_t baseSeed = QRandomGenerator::global()->generate();
+    vector<set<ExerciseData>> generatedByVariant(mQuestions.size());
     for (int variantIndex = 0; variantIndex < mVariantCount->value(); ++variantIndex) {
         AssessmentVariant variant;
-        for (std::size_t questionIndex = 0; questionIndex < mQuestions.size(); ++questionIndex) {
+        for (size_t questionIndex = 0; questionIndex < mQuestions.size(); ++questionIndex) {
             const BuilderQuestion &source = mQuestions[questionIndex];
             ExerciseSpec generated = source.question;
             if (source.random) {
@@ -302,13 +302,13 @@ bool TestBuilderDialog::finalizeDefinition()
                 // Пробуем разные сиды, пока не получим условие, не повторяющееся
                 // в других вариантах на этой же позиции.
                 bool foundUniqueCondition = false;
-                for (std::uint32_t attempt = 0; attempt < 512; ++attempt) {
-                    const std::uint32_t seed = baseSeed +
-                        static_cast<std::uint32_t>(variantIndex + 1) * 7919u +
-                        static_cast<std::uint32_t>(questionIndex) * 131u + attempt * 104729u;
+                for (uint32_t attempt = 0; attempt < 512; ++attempt) {
+                    const uint32_t seed = baseSeed +
+                        static_cast<uint32_t>(variantIndex + 1) * 7919u +
+                        static_cast<uint32_t>(questionIndex) * 131u + attempt * 104729u;
                     ExerciseData candidate = strategy->generate(mDifficulty->value(), seed);
                     if (generatedByVariant[questionIndex].insert(candidate).second) {
-                        generated.data = std::move(candidate);
+                        generated.data = move(candidate);
                         foundUniqueCondition = true;
                         break;
                     }
@@ -320,11 +320,11 @@ bool TestBuilderDialog::finalizeDefinition()
                     return false;
                 }
             }
-            variant.questions.push_back(std::move(generated));
+            variant.questions.push_back(move(generated));
         }
-        std::mt19937 generator(baseSeed + static_cast<std::uint32_t>(variantIndex) * 104729u);
-        std::shuffle(variant.questions.begin(), variant.questions.end(), generator);
-        mDefinition.variants.push_back(std::move(variant));
+        mt19937 generator(baseSeed + static_cast<uint32_t>(variantIndex) * 104729u);
+        shuffle(variant.questions.begin(), variant.questions.end(), generator);
+        mDefinition.variants.push_back(move(variant));
     }
     return true;
 }

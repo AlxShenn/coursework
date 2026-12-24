@@ -33,7 +33,7 @@ private:
     bool finalizeDefinition();
 
     AssessmentDefinition mDefinition;
-    std::vector<BuilderQuestion> mQuestions;
+    vector<BuilderQuestion> mQuestions;
     QLineEdit *mTitleEdit = nullptr;
     QSpinBox *mVariantCount = nullptr;
     QSpinBox *mDifficulty = nullptr;

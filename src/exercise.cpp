@@ -14,28 +14,28 @@ using namespace std;
 
 namespace {
 
-std::string trim(const std::string &text)
+string trim(const string &text)
 {
     const auto first = text.find_first_not_of(" \t\n\r");
-    if (first == std::string::npos) {
+    if (first == string::npos) {
         return {};
     }
     const auto last = text.find_last_not_of(" \t\n\r");
     return text.substr(first, last - first + 1);
 }
 
-bool parseInteger(const std::string &text, std::int64_t &value)
+bool parseInteger(const string &text, int64_t &value)
 {
     if (text.empty()) {
         return false;
     }
     const char *first = text.data();
     const char *last = first + text.size();
-    const auto parsed = std::from_chars(first, last, value);
-    return parsed.ec == std::errc{} && parsed.ptr == last;
+    const auto parsed = from_chars(first, last, value);
+    return parsed.ec == errc{} && parsed.ptr == last;
 }
 
-bool readInteger(const ExerciseData &data, const std::string &key, std::int64_t &value)
+bool readInteger(const ExerciseData &data, const string &key, int64_t &value)
 {
     const auto found = data.find(key);
     return found != data.end() && parseInteger(found->second, value);
@@ -51,9 +51,9 @@ CryptoMath::Input inputFor(CryptoMath::Algorithm algorithm, const ExerciseData &
     return input;
 }
 
-int randomBetween(std::mt19937 &generator, int minimum, int maximum)
+int randomBetween(mt19937 &generator, int minimum, int maximum)
 {
-    std::uniform_int_distribution<int> distribution(minimum, maximum);
+    uniform_int_distribution<int> distribution(minimum, maximum);
     return distribution(generator);
 }
 
@@ -64,17 +64,17 @@ public:
     {
     }
 
-    std::string id() const override
+    string id() const override
     {
         return CryptoMath::algorithmKey(mAlgorithm);
     }
 
-    std::string label() const override
+    string label() const override
     {
         return CryptoMath::algorithmLabel(mAlgorithm);
     }
 
-    std::vector<ExerciseField> fields() const override
+    vector<ExerciseField> fields() const override
     {
         switch (mAlgorithm) {
         case CryptoMath::Algorithm::Euclid:
@@ -93,8 +93,8 @@ public:
         return {};
     }
 
-    bool buildData(const std::map<std::string, std::string> &values, ExerciseData &data,
-                   std::string &error) const override
+    bool buildData(const map<string, string> &values, ExerciseData &data,
+                   string &error) const override
     {
         data.clear();
         for (const ExerciseField &field : fields()) {
@@ -108,16 +108,16 @@ public:
         return validateData(data, error);
     }
 
-    bool validateData(const ExerciseData &data, std::string &error) const override
+    bool validateData(const ExerciseData &data, string &error) const override
     {
         for (const ExerciseField &field : fields()) {
-            std::int64_t value = 0;
+            int64_t value = 0;
             if (!readInteger(data, field.key, value)) {
                 error = "Некорректное или отсутствующее поле: " + field.label;
                 return false;
             }
         }
-        std::string mathError;
+        string mathError;
         if (!CryptoMath::validate(inputFor(mAlgorithm, data), mathError)) {
             error = mathError;
             return false;
@@ -126,76 +126,76 @@ public:
         return true;
     }
 
-    std::string statement(const ExerciseData &data) const override
+    string statement(const ExerciseData &data) const override
     {
         const CryptoMath::Input input = inputFor(mAlgorithm, data);
         switch (mAlgorithm) {
         case CryptoMath::Algorithm::Euclid:
-            return "Вычислите НОД(" + std::to_string(input.a) + ", " +
-                   std::to_string(input.b) + ").";
+            return "Вычислите НОД(" + to_string(input.a) + ", " +
+                   to_string(input.b) + ").";
         case CryptoMath::Algorithm::ModularInverse:
-            return "Найдите обратный элемент " + std::to_string(input.a) +
-                   "⁻¹ mod " + std::to_string(input.n) + ".";
+            return "Найдите обратный элемент " + to_string(input.a) +
+                   "⁻¹ mod " + to_string(input.n) + ".";
         case CryptoMath::Algorithm::ModularPower:
-            return "Вычислите " + std::to_string(input.a) + "^" +
-                   std::to_string(input.b) + " mod " + std::to_string(input.n) + ".";
+            return "Вычислите " + to_string(input.a) + "^" +
+                   to_string(input.b) + " mod " + to_string(input.n) + ".";
         case CryptoMath::Algorithm::EulerTotient:
-            return "Вычислите функцию Эйлера φ(" + std::to_string(input.n) + ").";
+            return "Вычислите функцию Эйлера φ(" + to_string(input.n) + ").";
         }
         return {};
     }
 
-    ExerciseData generate(int difficulty, std::uint32_t seed) const override
+    ExerciseData generate(int difficulty, uint32_t seed) const override
     {
-        std::mt19937 generator(seed);
-        const int level = std::clamp(difficulty, 1, 5);
-        const std::size_t index = static_cast<std::size_t>(level - 1);
+        mt19937 generator(seed);
+        const int level = clamp(difficulty, 1, 5);
+        const size_t index = static_cast<size_t>(level - 1);
         ExerciseData data;
 
         switch (mAlgorithm) {
         case CryptoMath::Algorithm::Euclid: {
-            static constexpr std::array<int, 5> maximumOperands = {
+            static constexpr array<int, 5> maximumOperands = {
                 50, 500, 5'000, 50'000, 1'000'000
             };
             const int maximum = maximumOperands[index];
             const int a = randomBetween(generator, 2, maximum);
             const int b = randomBetween(generator, 2, maximum);
-            data = {{"a", std::to_string(a)}, {"b", std::to_string(b)}};
+            data = {{"a", to_string(a)}, {"b", to_string(b)}};
             break;
         }
         case CryptoMath::Algorithm::ModularInverse: {
-            static constexpr std::array<int, 5> minimumModuli = {11, 51, 201, 1'001, 5'001};
-            static constexpr std::array<int, 5> maximumModuli = {50, 200, 1'000, 5'000, 100'000};
+            static constexpr array<int, 5> minimumModuli = {11, 51, 201, 1'001, 5'001};
+            static constexpr array<int, 5> maximumModuli = {50, 200, 1'000, 5'000, 100'000};
             const int modulus = randomBetween(generator, minimumModuli[index], maximumModuli[index]);
             int value = randomBetween(generator, 1, modulus - 1);
             while (CryptoMath::gcd(value, modulus) != 1) {
                 value = value == modulus - 1 ? 1 : value + 1;
             }
-            data = {{"a", std::to_string(value)}, {"n", std::to_string(modulus)}};
+            data = {{"a", to_string(value)}, {"n", to_string(modulus)}};
             break;
         }
         case CryptoMath::Algorithm::ModularPower: {
-            static constexpr std::array<int, 5> minimumModuli = {11, 31, 101, 501, 2'001};
-            static constexpr std::array<int, 5> maximumModuli = {30, 100, 500, 2'000, 10'000};
-            static constexpr std::array<int, 5> minimumExponents = {2, 9, 17, 33, 65};
-            static constexpr std::array<int, 5> maximumExponents = {8, 16, 32, 64, 128};
+            static constexpr array<int, 5> minimumModuli = {11, 31, 101, 501, 2'001};
+            static constexpr array<int, 5> maximumModuli = {30, 100, 500, 2'000, 10'000};
+            static constexpr array<int, 5> minimumExponents = {2, 9, 17, 33, 65};
+            static constexpr array<int, 5> maximumExponents = {8, 16, 32, 64, 128};
             const int modulus = randomBetween(generator, minimumModuli[index], maximumModuli[index]);
             const int base = randomBetween(generator, 2, modulus - 1);
             const int exponent = randomBetween(generator, minimumExponents[index],
                                                maximumExponents[index]);
-            data = {{"a", std::to_string(base)}, {"b", std::to_string(exponent)},
-                    {"n", std::to_string(modulus)}};
+            data = {{"a", to_string(base)}, {"b", to_string(exponent)},
+                    {"n", to_string(modulus)}};
             break;
         }
         case CryptoMath::Algorithm::EulerTotient: {
-            static constexpr std::array<int, 25> primes = {
+            static constexpr array<int, 25> primes = {
                 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41,
                 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97
             };
             const int candidateCount = level == 2 ? 8 : (level == 4 ? 12 : 25);
-            std::vector<int> candidates(primes.begin(), primes.begin() + candidateCount);
-            std::shuffle(candidates.begin(), candidates.end(), generator);
-            std::int64_t n = candidates.front();
+            vector<int> candidates(primes.begin(), primes.begin() + candidateCount);
+            shuffle(candidates.begin(), candidates.end(), generator);
+            int64_t n = candidates.front();
             if (level == 2 || level == 3) {
                 n *= candidates[1];
             } else if (level == 4) {
@@ -203,28 +203,28 @@ public:
             } else if (level == 5) {
                 n *= candidates[0] * candidates[1] * candidates[2];
             }
-            data = {{"n", std::to_string(n)}};
+            data = {{"n", to_string(n)}};
             break;
         }
         }
         return data;
     }
 
-    ExerciseCheck check(const ExerciseData &data, const std::string &answer) const override
+    ExerciseCheck check(const ExerciseData &data, const string &answer) const override
     {
         ExerciseCheck result;
-        std::string error;
+        string error;
         if (!validateData(data, error)) {
             result.message = error;
             return result;
         }
-        std::int64_t submitted = 0;
+        int64_t submitted = 0;
         if (!parseInteger(answer, submitted)) {
             result.message = "Введите целое число.";
             return result;
         }
         CryptoMath::Solution solution;
-        std::string mathError;
+        string mathError;
         if (!CryptoMath::solve(inputFor(mAlgorithm, data), solution, mathError)) {
             result.message = mathError;
             return result;
@@ -239,13 +239,13 @@ private:
     CryptoMath::Algorithm mAlgorithm;
 };
 
-bool parseCoefficients(const std::string &text, std::vector<std::int64_t> &coefficients)
+bool parseCoefficients(const string &text, vector<int64_t> &coefficients)
 {
     coefficients.clear();
-    std::string token;
-    std::stringstream input(text);
-    while (std::getline(input, token, ',')) {
-        std::int64_t value = 0;
+    string token;
+    stringstream input(text);
+    while (getline(input, token, ',')) {
+        int64_t value = 0;
         if (!parseInteger(trim(token), value) || value < 1 || value > 20) {
             return false;
         }
@@ -257,16 +257,16 @@ bool parseCoefficients(const std::string &text, std::vector<std::int64_t> &coeff
 // Рекуррентное вычисление подходящих дробей p_k / q_k для [a0; a1, ..., ak].
 // Дробь равна отношению накопленных числителя и знаменателя; сравнение
 // ответа ниже делаем крест-накрест, чтобы не округлять результат.
-bool evaluateContinuedFraction(const std::vector<std::int64_t> &coefficients,
-                               std::int64_t &numerator, std::int64_t &denominator)
+bool evaluateContinuedFraction(const vector<int64_t> &coefficients,
+                               int64_t &numerator, int64_t &denominator)
 {
-    std::int64_t previousNumerator = 1;
-    std::int64_t currentNumerator = coefficients.front();
-    std::int64_t previousDenominator = 0;
-    std::int64_t currentDenominator = 1;
-    for (std::size_t index = 1; index < coefficients.size(); ++index) {
-        const std::int64_t nextNumerator = coefficients[index] * currentNumerator + previousNumerator;
-        const std::int64_t nextDenominator = coefficients[index] * currentDenominator + previousDenominator;
+    int64_t previousNumerator = 1;
+    int64_t currentNumerator = coefficients.front();
+    int64_t previousDenominator = 0;
+    int64_t currentDenominator = 1;
+    for (size_t index = 1; index < coefficients.size(); ++index) {
+        const int64_t nextNumerator = coefficients[index] * currentNumerator + previousNumerator;
+        const int64_t nextDenominator = coefficients[index] * currentDenominator + previousDenominator;
         previousNumerator = currentNumerator;
         currentNumerator = nextNumerator;
         previousDenominator = currentDenominator;
@@ -277,15 +277,15 @@ bool evaluateContinuedFraction(const std::vector<std::int64_t> &coefficients,
     return denominator > 0;
 }
 
-bool parseRational(const std::string &text, std::int64_t &numerator, std::int64_t &denominator)
+bool parseRational(const string &text, int64_t &numerator, int64_t &denominator)
 {
-    const std::size_t slash = text.find('/');
-    if (slash == std::string::npos) {
+    const size_t slash = text.find('/');
+    if (slash == string::npos) {
         denominator = 1;
         if (!parseInteger(text, numerator)) {
             return false;
         }
-    } else if (text.find('/', slash + 1) != std::string::npos ||
+    } else if (text.find('/', slash + 1) != string::npos ||
                !parseInteger(text.substr(0, slash), numerator) ||
                !parseInteger(text.substr(slash + 1), denominator) || denominator == 0) {
         return false;
@@ -298,7 +298,7 @@ bool parseRational(const std::string &text, std::int64_t &numerator, std::int64_
         numerator = -numerator;
         denominator = -denominator;
     }
-    const std::int64_t divisor = CryptoMath::gcd(numerator < 0 ? -numerator : numerator, denominator);
+    const int64_t divisor = CryptoMath::gcd(numerator < 0 ? -numerator : numerator, denominator);
     if (divisor > 0) {
         numerator /= divisor;
         denominator /= divisor;
@@ -308,23 +308,23 @@ bool parseRational(const std::string &text, std::int64_t &numerator, std::int64_
 
 class ContinuedFractionStrategy : public ExerciseStrategy {
 public:
-    std::string id() const override
+    string id() const override
     {
         return "continued_fraction";
     }
 
-    std::string label() const override
+    string label() const override
     {
         return "Цепная дробь";
     }
 
-    std::vector<ExerciseField> fields() const override
+    vector<ExerciseField> fields() const override
     {
         return {{"coefficients", "Коэффициенты a₀, a₁, …", "2, 3, 2, 4", "Например: 2, 3, 2, 4"}};
     }
 
-    bool buildData(const std::map<std::string, std::string> &values, ExerciseData &data,
-                   std::string &error) const override
+    bool buildData(const map<string, string> &values, ExerciseData &data,
+                   string &error) const override
     {
         const auto found = values.find("coefficients");
         if (found == values.end()) {
@@ -335,10 +335,10 @@ public:
         return validateData(data, error);
     }
 
-    bool validateData(const ExerciseData &data, std::string &error) const override
+    bool validateData(const ExerciseData &data, string &error) const override
     {
         const auto found = data.find("coefficients");
-        std::vector<std::int64_t> coefficients;
+        vector<int64_t> coefficients;
         if (found == data.end() || !parseCoefficients(found->second, coefficients)) {
             error = "Нужно указать от 3 до 8 целых коэффициентов от 1 до 20 через запятую.";
             return false;
@@ -347,52 +347,52 @@ public:
         return true;
     }
 
-    std::string statement(const ExerciseData &data) const override
+    string statement(const ExerciseData &data) const override
     {
         const auto found = data.find("coefficients");
-        std::vector<std::int64_t> coefficients;
+        vector<int64_t> coefficients;
         if (found == data.end() || !parseCoefficients(found->second, coefficients)) {
             return "Вычислите значение цепной дроби.";
         }
-        std::string result = "Вычислите [" + std::to_string(coefficients.front()) + "; ";
-        for (std::size_t index = 1; index < coefficients.size(); ++index) {
-            result += (index > 1 ? ", " : "") + std::to_string(coefficients[index]);
+        string result = "Вычислите [" + to_string(coefficients.front()) + "; ";
+        for (size_t index = 1; index < coefficients.size(); ++index) {
+            result += (index > 1 ? ", " : "") + to_string(coefficients[index]);
         }
         return result + "] и запишите несократимую дробь p/q.";
     }
 
-    ExerciseData generate(int difficulty, std::uint32_t seed) const override
+    ExerciseData generate(int difficulty, uint32_t seed) const override
     {
-        std::mt19937 generator(seed);
-        const int level = std::clamp(difficulty, 1, 5);
+        mt19937 generator(seed);
+        const int level = clamp(difficulty, 1, 5);
         const int count = 3 + level;
         const int maximumCoefficient = 3 + level * 2;
-        std::string coefficients =
-            std::to_string(randomBetween(generator, 1, std::min(5, maximumCoefficient)));
+        string coefficients =
+            to_string(randomBetween(generator, 1, min(5, maximumCoefficient)));
         for (int index = 1; index < count; ++index) {
-            coefficients += ", " + std::to_string(randomBetween(generator, 2, maximumCoefficient));
+            coefficients += ", " + to_string(randomBetween(generator, 2, maximumCoefficient));
         }
         return {{"coefficients", coefficients}};
     }
 
-    ExerciseCheck check(const ExerciseData &data, const std::string &answer) const override
+    ExerciseCheck check(const ExerciseData &data, const string &answer) const override
     {
         ExerciseCheck result;
-        std::string error;
+        string error;
         if (!validateData(data, error)) {
             result.message = error;
             return result;
         }
-        std::int64_t submittedNumerator = 0;
-        std::int64_t submittedDenominator = 1;
+        int64_t submittedNumerator = 0;
+        int64_t submittedDenominator = 1;
         if (!parseRational(answer, submittedNumerator, submittedDenominator)) {
             result.message = "Введите целое число или дробь вида p/q.";
             return result;
         }
-        std::vector<std::int64_t> coefficients;
+        vector<int64_t> coefficients;
         parseCoefficients(data.at("coefficients"), coefficients);
-        std::int64_t expectedNumerator = 0;
-        std::int64_t expectedDenominator = 1;
+        int64_t expectedNumerator = 0;
+        int64_t expectedDenominator = 1;
         if (!evaluateContinuedFraction(coefficients, expectedNumerator, expectedDenominator)) {
             result.message = "Не удалось вычислить цепную дробь.";
             return result;
@@ -409,11 +409,11 @@ public:
 
 ExerciseRegistry::ExerciseRegistry()
 {
-    registerStrategy(std::make_unique<CryptoMathStrategy>(CryptoMath::Algorithm::Euclid));
-    registerStrategy(std::make_unique<CryptoMathStrategy>(CryptoMath::Algorithm::ModularInverse));
-    registerStrategy(std::make_unique<CryptoMathStrategy>(CryptoMath::Algorithm::ModularPower));
-    registerStrategy(std::make_unique<CryptoMathStrategy>(CryptoMath::Algorithm::EulerTotient));
-    registerStrategy(std::make_unique<ContinuedFractionStrategy>());
+    registerStrategy(make_unique<CryptoMathStrategy>(CryptoMath::Algorithm::Euclid));
+    registerStrategy(make_unique<CryptoMathStrategy>(CryptoMath::Algorithm::ModularInverse));
+    registerStrategy(make_unique<CryptoMathStrategy>(CryptoMath::Algorithm::ModularPower));
+    registerStrategy(make_unique<CryptoMathStrategy>(CryptoMath::Algorithm::EulerTotient));
+    registerStrategy(make_unique<ContinuedFractionStrategy>());
 }
 
 ExerciseRegistry &ExerciseRegistry::instance()
@@ -422,25 +422,25 @@ ExerciseRegistry &ExerciseRegistry::instance()
     return registry;
 }
 
-bool ExerciseRegistry::registerStrategy(std::unique_ptr<ExerciseStrategy> strategy)
+bool ExerciseRegistry::registerStrategy(unique_ptr<ExerciseStrategy> strategy)
 {
     if (!strategy || strategy->id().empty() || mStrategies.count(strategy->id()) != 0) {
         return false;
     }
-    const std::string key = strategy->id();
-    mStrategies.emplace(key, std::move(strategy));
+    const string key = strategy->id();
+    mStrategies.emplace(key, move(strategy));
     return true;
 }
 
-const ExerciseStrategy *ExerciseRegistry::find(const std::string &id) const
+const ExerciseStrategy *ExerciseRegistry::find(const string &id) const
 {
     const auto found = mStrategies.find(id);
     return found == mStrategies.end() ? nullptr : found->second.get();
 }
 
-std::vector<const ExerciseStrategy *> ExerciseRegistry::strategies() const
+vector<const ExerciseStrategy *> ExerciseRegistry::strategies() const
 {
-    std::vector<const ExerciseStrategy *> result;
+    vector<const ExerciseStrategy *> result;
     result.reserve(mStrategies.size());
     for (const auto &entry : mStrategies) {
         result.push_back(entry.second.get());

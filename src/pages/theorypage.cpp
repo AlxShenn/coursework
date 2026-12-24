@@ -126,7 +126,7 @@ void TheoryPage::loadTopic(int row)
         mBrowser->clear();
         return;
     }
-    mBrowser->setMarkdown(mLessons.at(static_cast<std::size_t>(row)).markdown);
+    mBrowser->setMarkdown(mLessons.at(static_cast<size_t>(row)).markdown);
 }
 
 void TheoryPage::importLesson()
@@ -197,7 +197,7 @@ void TheoryPage::exportLesson()
         return;
     }
 
-    const LessonRecord &lesson = mLessons.at(static_cast<std::size_t>(row));
+    const LessonRecord &lesson = mLessons.at(static_cast<size_t>(row));
     QString path = QFileDialog::getSaveFileName(
         this, QString("Экспорт лекции Markdown"),
         suggestedMarkdownFileName(lesson.title), QString("Markdown (*.md)"));
