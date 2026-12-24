@@ -25,7 +25,7 @@ private:
 
     User mUser;
     LessonRepository mRepository;
-    std::vector<LessonRecord> mLessons;
+    vector<LessonRecord> mLessons;
     QListWidget *mTopics = nullptr;
     QTextBrowser *mBrowser = nullptr;
     QLabel *mFeedback = nullptr;

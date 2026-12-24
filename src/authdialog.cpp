@@ -187,7 +187,7 @@ void AuthDialog::updateMode()
         const char *studentToggle;
         const char *hint;
     };
-    static const std::map<Mode, ModeText> texts = {
+    static const map<Mode, ModeText> texts = {
         {Mode::StudentLogin,
          {"Войти как студент", "Новый аккаунт студента",
           "Введите логин и пароль для входа в профиль студента."}},
@@ -308,7 +308,7 @@ void AuthDialog::submit()
         }
     } else {
         QString error;
-        const std::optional<User> user = mAuthService.authenticate(username, password, error);
+        const optional<User> user = mAuthService.authenticate(username, password, error);
         if (!error.isEmpty()) {
             showError(error);
             return;

@@ -7,7 +7,7 @@ using namespace std;
 namespace CryptoMath {
 namespace {
 
-const std::map<Algorithm, AlgorithmInfo> algorithms = {
+const map<Algorithm, AlgorithmInfo> algorithms = {
     {Algorithm::Euclid,
      {"euclid", "Алгоритм Евклида", "Нахождение наибольшего общего делителя двух чисел."}},
     {Algorithm::ModularInverse,
@@ -19,7 +19,7 @@ const std::map<Algorithm, AlgorithmInfo> algorithms = {
 };
 
 // Складываем по модулю вычитанием, чтобы промежуточная сумма не переполнила int64_t.
-std::int64_t addModulo(std::int64_t a, std::int64_t b, std::int64_t modulus)
+int64_t addModulo(int64_t a, int64_t b, int64_t modulus)
 {
     return (a >= modulus - b) ? a - (modulus - b) : a + b;
 }
@@ -27,9 +27,9 @@ std::int64_t addModulo(std::int64_t a, std::int64_t b, std::int64_t modulus)
 // Умножение «русским крестьянином»: лежащие в основе modulus <= 1e9,
 // но произведение двух остатков всё равно может выйти за int64_t,
 // поэтому раскладываем его на сложения и удвоения без __int128.
-std::int64_t multiplyModulo(std::int64_t a, std::int64_t b, std::int64_t modulus)
+int64_t multiplyModulo(int64_t a, int64_t b, int64_t modulus)
 {
-    std::int64_t result = 0;
+    int64_t result = 0;
     a %= modulus;
     while (b > 0) {
         if ((b & 1) != 0) {
@@ -43,38 +43,38 @@ std::int64_t multiplyModulo(std::int64_t a, std::int64_t b, std::int64_t modulus
     return result;
 }
 
-std::int64_t normalizeModulo(std::int64_t value, std::int64_t modulus)
+int64_t normalizeModulo(int64_t value, int64_t modulus)
 {
-    const std::int64_t remainder = value % modulus;
+    const int64_t remainder = value % modulus;
     return remainder < 0 ? remainder + modulus : remainder;
 }
 
-std::string divisionLine(std::int64_t a, std::int64_t b, std::int64_t q, std::int64_t r)
+string divisionLine(int64_t a, int64_t b, int64_t q, int64_t r)
 {
-    return std::to_string(a) + " = " + std::to_string(q) + " * " +
-           std::to_string(b) + " + " + std::to_string(r);
+    return to_string(a) + " = " + to_string(q) + " * " +
+           to_string(b) + " + " + to_string(r);
 }
 
 } // namespace
 
-const std::map<Algorithm, AlgorithmInfo> &algorithmCatalog()
+const map<Algorithm, AlgorithmInfo> &algorithmCatalog()
 {
     return algorithms;
 }
 
-std::string algorithmKey(Algorithm algorithm)
+string algorithmKey(Algorithm algorithm)
 {
     const auto it = algorithms.find(algorithm);
-    return it == algorithms.end() ? std::string{} : it->second.key;
+    return it == algorithms.end() ? string{} : it->second.key;
 }
 
-std::string algorithmLabel(Algorithm algorithm)
+string algorithmLabel(Algorithm algorithm)
 {
     const auto it = algorithms.find(algorithm);
-    return it == algorithms.end() ? std::string{} : it->second.label;
+    return it == algorithms.end() ? string{} : it->second.label;
 }
 
-bool algorithmFromKey(const std::string &key, Algorithm &algorithm)
+bool algorithmFromKey(const string &key, Algorithm &algorithm)
 {
     for (const auto &entry : algorithms) {
         if (entry.second.key == key) {
@@ -85,20 +85,20 @@ bool algorithmFromKey(const std::string &key, Algorithm &algorithm)
     return false;
 }
 
-std::int64_t gcd(std::int64_t a, std::int64_t b)
+int64_t gcd(int64_t a, int64_t b)
 {
     while (b != 0) {
-        const std::int64_t remainder = a % b;
+        const int64_t remainder = a % b;
         a = b;
         b = remainder;
     }
     return a;
 }
 
-bool validate(const Input &input, std::string &error)
+bool validate(const Input &input, string &error)
 {
     error.clear();
-    const auto inRange = [](std::int64_t value) {
+    const auto inRange = [](int64_t value) {
         return value >= 0 && value <= maximumOperand;
     };
 
@@ -144,7 +144,7 @@ bool validate(const Input &input, std::string &error)
     return false;
 }
 
-bool solve(const Input &input, Solution &solution, std::string &error)
+bool solve(const Input &input, Solution &solution, string &error)
 {
     solution = {};
     if (!validate(input, error)) {
@@ -152,51 +152,51 @@ bool solve(const Input &input, Solution &solution, std::string &error)
     }
 
     // Все шаги решения собираются в один список строк для вывода в интерфейсе.
-    const auto addStep = [&solution](const std::string &line) {
+    const auto addStep = [&solution](const string &line) {
         solution.steps.push_back(line);
     };
 
     switch (input.algorithm) {
     case Algorithm::Euclid: {
-        std::int64_t a = input.a;
-        std::int64_t b = input.b;
+        int64_t a = input.a;
+        int64_t b = input.b;
         int step = 1;
         while (b != 0) {
-            const std::int64_t quotient = a / b;
-            const std::int64_t remainder = a % b;
-            addStep("Шаг " + std::to_string(step++) + ": " +
+            const int64_t quotient = a / b;
+            const int64_t remainder = a % b;
+            addStep("Шаг " + to_string(step++) + ": " +
                     divisionLine(a, b, quotient, remainder));
             a = b;
             b = remainder;
         }
         solution.answer = a;
-        addStep("Итог: НОД(" + std::to_string(input.a) + ", " +
-                std::to_string(input.b) + ") = " + std::to_string(solution.answer) + ".");
+        addStep("Итог: НОД(" + to_string(input.a) + ", " +
+                to_string(input.b) + ") = " + to_string(solution.answer) + ".");
         return true;
     }
 
     case Algorithm::ModularInverse: {
         // Расширенный Евклид поддерживает тождество a*x + n*y = remainder
         // на каждом шаге; когда remainder станет 1, x и есть обратный элемент.
-        std::int64_t remainder0 = input.a;
-        std::int64_t remainder1 = input.n;
-        std::int64_t coefficient0 = 1;
-        std::int64_t coefficient1 = 0;
-        std::int64_t modulusCoefficient0 = 0;
-        std::int64_t modulusCoefficient1 = 1;
+        int64_t remainder0 = input.a;
+        int64_t remainder1 = input.n;
+        int64_t coefficient0 = 1;
+        int64_t coefficient1 = 0;
+        int64_t modulusCoefficient0 = 0;
+        int64_t modulusCoefficient1 = 1;
         int step = 1;
         while (remainder1 != 0) {
-            const std::int64_t quotient = remainder0 / remainder1;
-            const std::int64_t remainder2 = remainder0 % remainder1;
-            addStep("Шаг " + std::to_string(step++) + ": " +
+            const int64_t quotient = remainder0 / remainder1;
+            const int64_t remainder2 = remainder0 % remainder1;
+            addStep("Шаг " + to_string(step++) + ": " +
                     divisionLine(remainder0, remainder1, quotient, remainder2));
 
-            const std::int64_t coefficient2 = coefficient0 - quotient * coefficient1;
-            const std::int64_t modulusCoefficient2 =
+            const int64_t coefficient2 = coefficient0 - quotient * coefficient1;
+            const int64_t modulusCoefficient2 =
                 modulusCoefficient0 - quotient * modulusCoefficient1;
             addStep("  Коэффициенты нового остатка: x = " +
-                    std::to_string(coefficient2) + ", y = " +
-                    std::to_string(modulusCoefficient2) + ".");
+                    to_string(coefficient2) + ", y = " +
+                    to_string(modulusCoefficient2) + ".");
 
             remainder0 = remainder1;
             remainder1 = remainder2;
@@ -207,52 +207,52 @@ bool solve(const Input &input, Solution &solution, std::string &error)
         }
 
         solution.answer = normalizeModulo(coefficient0, input.n);
-        addStep("Тождество Безу: " + std::to_string(input.a) + " * (" +
-                std::to_string(coefficient0) + ") + " + std::to_string(input.n) +
-                " * (" + std::to_string(modulusCoefficient0) + ") = " +
-                std::to_string(remainder0) + ".");
-        addStep("Обратный элемент: " + std::to_string(coefficient0) + " mod " +
-                std::to_string(input.n) + " = " + std::to_string(solution.answer) + ".");
+        addStep("Тождество Безу: " + to_string(input.a) + " * (" +
+                to_string(coefficient0) + ") + " + to_string(input.n) +
+                " * (" + to_string(modulusCoefficient0) + ") = " +
+                to_string(remainder0) + ".");
+        addStep("Обратный элемент: " + to_string(coefficient0) + " mod " +
+                to_string(input.n) + " = " + to_string(solution.answer) + ".");
         return true;
     }
 
     case Algorithm::ModularPower: {
-        std::int64_t result = 1 % input.n;
-        std::int64_t base = input.a % input.n;
-        std::int64_t exponent = input.b;
+        int64_t result = 1 % input.n;
+        int64_t base = input.a % input.n;
+        int64_t exponent = input.b;
         int step = 1;
-        addStep("Вычисляем " + std::to_string(input.a) + "^" +
-                std::to_string(input.b) + " mod " + std::to_string(input.n) + ".");
+        addStep("Вычисляем " + to_string(input.a) + "^" +
+                to_string(input.b) + " mod " + to_string(input.n) + ".");
         while (exponent > 0) {
-            addStep("Шаг " + std::to_string(step++) + ": показатель = " +
-                    std::to_string(exponent) + ", основание = " +
-                    std::to_string(base) + ", накопленный результат = " +
-                    std::to_string(result) + ".");
+            addStep("Шаг " + to_string(step++) + ": показатель = " +
+                    to_string(exponent) + ", основание = " +
+                    to_string(base) + ", накопленный результат = " +
+                    to_string(result) + ".");
             if ((exponent & 1) != 0) {
                 result = multiplyModulo(result, base, input.n);
-                addStep("  Бит равен 1: результат = " + std::to_string(result) +
-                        " (mod " + std::to_string(input.n) + ").");
+                addStep("  Бит равен 1: результат = " + to_string(result) +
+                        " (mod " + to_string(input.n) + ").");
             }
             exponent >>= 1;
             if (exponent > 0) {
                 base = multiplyModulo(base, base, input.n);
-                addStep("  Квадрат основания = " + std::to_string(base) +
-                        " (mod " + std::to_string(input.n) + ").");
+                addStep("  Квадрат основания = " + to_string(base) +
+                        " (mod " + to_string(input.n) + ").");
             }
         }
         solution.answer = result;
-        addStep("Итог: " + std::to_string(input.a) + "^" + std::to_string(input.b) +
-                " mod " + std::to_string(input.n) + " = " +
-                std::to_string(solution.answer) + ".");
+        addStep("Итог: " + to_string(input.a) + "^" + to_string(input.b) +
+                " mod " + to_string(input.n) + " = " +
+                to_string(solution.answer) + ".");
         return true;
     }
 
     case Algorithm::EulerTotient: {
-        std::int64_t remaining = input.n;
-        std::int64_t phi = input.n;
-        addStep("Разложение N = " + std::to_string(input.n) + " на простые множители:");
+        int64_t remaining = input.n;
+        int64_t phi = input.n;
+        addStep("Разложение N = " + to_string(input.n) + " на простые множители:");
 
-        for (std::int64_t prime = 2; prime <= remaining / prime; ++prime) {
+        for (int64_t prime = 2; prime <= remaining / prime; ++prime) {
             if (remaining % prime != 0) {
                 continue;
             }
@@ -262,19 +262,19 @@ bool solve(const Input &input, Solution &solution, std::string &error)
                 ++power;
             } while (remaining % prime == 0);
             phi -= phi / prime;
-            addStep("Простой делитель " + std::to_string(prime) + " (степень " +
-                    std::to_string(power) + "): применяем φ = φ * (1 - 1/" +
-                    std::to_string(prime) + ") = " + std::to_string(phi) + ".");
+            addStep("Простой делитель " + to_string(prime) + " (степень " +
+                    to_string(power) + "): применяем φ = φ * (1 - 1/" +
+                    to_string(prime) + ") = " + to_string(phi) + ".");
         }
         // Если после перебора делителей осталось число > 1, оно простое.
         if (remaining > 1) {
             phi -= phi / remaining;
-            addStep("Остался простой множитель " + std::to_string(remaining) +
-                    ": φ = " + std::to_string(phi) + ".");
+            addStep("Остался простой множитель " + to_string(remaining) +
+                    ": φ = " + to_string(phi) + ".");
         }
         solution.answer = phi;
-        addStep("Итог: φ(" + std::to_string(input.n) + ") = " +
-                std::to_string(solution.answer) + ".");
+        addStep("Итог: φ(" + to_string(input.n) + ") = " +
+                to_string(solution.answer) + ".");
         return true;
     }
     }

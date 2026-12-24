@@ -12,7 +12,7 @@
 using namespace std;
 
 DashboardPage::DashboardPage(NavigateCallback navigate, QWidget *parent)
-    : QWidget(parent), mNavigate(std::move(navigate))
+    : QWidget(parent), mNavigate(move(navigate))
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(32, 28, 32, 28);

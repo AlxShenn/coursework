@@ -223,7 +223,7 @@ bool AuthService::registerTeacher(const QString &username, const QString &passwo
     return true;
 }
 
-std::optional<User> AuthService::authenticate(const QString &username, const QString &password,
+optional<User> AuthService::authenticate(const QString &username, const QString &password,
                                               QString &error) const
 {
     error.clear();
@@ -233,7 +233,7 @@ std::optional<User> AuthService::authenticate(const QString &username, const QSt
              QString("SELECT user_id, username, password_salt, password_hash, "
                             "password_iterations, role FROM app_user WHERE username = ?"),
              {normalizedUsername}, error)) {
-        return std::nullopt;
+        return nullopt;
     }
 
     if (!query.next()) {
@@ -241,7 +241,7 @@ std::optional<User> AuthService::authenticate(const QString &username, const QSt
         // на PBKDF2, сколько на проверку реального аккаунта.
         const QByteArray dummySalt(saltLength, '\0');
         (void)derivePassword(password, dummySalt, pbkdf2Iterations);
-        return std::nullopt;
+        return nullopt;
     }
 
     const QByteArray salt = query.value(2).toByteArray();
@@ -250,18 +250,18 @@ std::optional<User> AuthService::authenticate(const QString &username, const QSt
     if (salt.size() != saltLength || storedHash.size() != hashLength ||
         iterations < minimumIterations || iterations > maximumIterations) {
         error = QString("Параметры проверки учётной записи повреждены. Обратитесь к администратору.");
-        return std::nullopt;
+        return nullopt;
     }
 
     const QByteArray candidate = derivePassword(password, salt, iterations);
     if (!constantTimeEqual(candidate, storedHash)) {
-        return std::nullopt;
+        return nullopt;
     }
 
     const QString role = query.value(5).toString();
     if (role != QString("student") && role != QString("teacher")) {
         error = QString("Для учётной записи назначена неизвестная роль.");
-        return std::nullopt;
+        return nullopt;
     }
     User user;
     user.id = query.value(0).toLongLong();

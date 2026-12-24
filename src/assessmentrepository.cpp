@@ -83,7 +83,7 @@ ExerciseData dataFromJson(const QJsonObject &object)
     return result;
 }
 
-QJsonArray questionsToJson(const std::vector<ExerciseSpec> &questions)
+QJsonArray questionsToJson(const vector<ExerciseSpec> &questions)
 {
     QJsonArray result;
     for (const ExerciseSpec &question : questions) {
@@ -95,7 +95,7 @@ QJsonArray questionsToJson(const std::vector<ExerciseSpec> &questions)
     return result;
 }
 
-bool questionsFromJson(const QJsonArray &array, std::vector<ExerciseSpec> &questions,
+bool questionsFromJson(const QJsonArray &array, vector<ExerciseSpec> &questions,
                        QString &error)
 {
     questions.clear();
@@ -109,7 +109,7 @@ bool questionsFromJson(const QJsonArray &array, std::vector<ExerciseSpec> &quest
             return false;
         }
         const QJsonObject item = value.toObject();
-        const std::string type = item.value(QString("type")).toString().toStdString();
+        const string type = item.value(QString("type")).toString().toStdString();
         const QJsonValue dataValue = item.value(QString("data"));
         const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(type);
         if (!strategy || !dataValue.isObject()) {
@@ -117,13 +117,13 @@ bool questionsFromJson(const QJsonArray &array, std::vector<ExerciseSpec> &quest
             return false;
         }
         ExerciseSpec question{type, dataFromJson(dataValue.toObject())};
-        std::string validationError;
+        string validationError;
         if (!strategy->validateData(question.data, validationError)) {
             error = QString("Некорректное условие задания: %1")
                         .arg(QString::fromUtf8(validationError.c_str()));
             return false;
         }
-        questions.push_back(std::move(question));
+        questions.push_back(move(question));
     }
     return true;
 }
@@ -138,13 +138,13 @@ bool validateDefinition(const AssessmentDefinition &definition, QString &error)
         error = QString("Количество вариантов должно быть от 1 до 20.");
         return false;
     }
-    const std::size_t questionCount = definition.variants.front().questions.size();
+    const size_t questionCount = definition.variants.front().questions.size();
     if (questionCount == 0 || questionCount > 100) {
         error = QString("В каждом варианте должно быть от 1 до 100 заданий.");
         return false;
     }
     // Отпечаток JSON нужен, чтобы не допустить двух одинаковых вариантов.
-    std::set<QByteArray> variantFingerprints;
+    set<QByteArray> variantFingerprints;
     for (const AssessmentVariant &variant : definition.variants) {
         const QByteArray fingerprint =
             QJsonDocument(questionsToJson(variant.questions)).toJson(QJsonDocument::Compact);
@@ -158,7 +158,7 @@ bool validateDefinition(const AssessmentDefinition &definition, QString &error)
         }
         for (const ExerciseSpec &question : variant.questions) {
             const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(question.type);
-            std::string validationError;
+            string validationError;
             if (!strategy || !strategy->validateData(question.data, validationError)) {
                 error = strategy
                     ? QString("Некорректное условие: %1")
@@ -215,7 +215,7 @@ bool insertDefinition(QSqlDatabase &database, const AssessmentDefinition &defini
     return true;
 }
 
-bool readStoredQuestions(const QVariant &value, std::vector<ExerciseSpec> &questions,
+bool readStoredQuestions(const QVariant &value, vector<ExerciseSpec> &questions,
                          QString &error)
 {
     QJsonParseError parseError;
@@ -228,11 +228,11 @@ bool readStoredQuestions(const QVariant &value, std::vector<ExerciseSpec> &quest
     return questionsFromJson(document.array(), questions, error);
 }
 
-std::vector<StudentAssessmentResult> readDetailedResults(QSqlQuery &query, QString &error)
+vector<StudentAssessmentResult> readDetailedResults(QSqlQuery &query, QString &error)
 {
-    std::vector<StudentAssessmentResult> result;
-    std::map<qint64, std::size_t> resultIndexes;
-    std::map<qint64, std::vector<ExerciseSpec>> questionsByAttempt;
+    vector<StudentAssessmentResult> result;
+    map<qint64, size_t> resultIndexes;
+    map<qint64, vector<ExerciseSpec>> questionsByAttempt;
     if (!query.exec()) {
         error = Database::userMessage(query.lastError());
         return result;
@@ -244,7 +244,7 @@ std::vector<StudentAssessmentResult> readDetailedResults(QSqlQuery &query, QStri
         const qint64 attemptId = query.value(0).toLongLong();
         auto resultIndex = resultIndexes.find(attemptId);
         if (resultIndex == resultIndexes.end()) {
-            std::vector<ExerciseSpec> questions;
+            vector<ExerciseSpec> questions;
             if (!readStoredQuestions(query.value(8), questions, error)) {
                 return {};
             }
@@ -261,19 +261,19 @@ std::vector<StudentAssessmentResult> readDetailedResults(QSqlQuery &query, QStri
                 return {};
             }
             resultIndexes.emplace(attemptId, result.size());
-            questionsByAttempt.emplace(attemptId, std::move(questions));
-            result.push_back(std::move(attempt));
+            questionsByAttempt.emplace(attemptId, move(questions));
+            result.push_back(move(attempt));
             resultIndex = resultIndexes.find(attemptId);
         }
 
         const int questionNumber = query.value(9).toInt();
-        const std::vector<ExerciseSpec> &questions = questionsByAttempt.at(attemptId);
+        const vector<ExerciseSpec> &questions = questionsByAttempt.at(attemptId);
         if (questionNumber < 1 || questionNumber > static_cast<int>(questions.size())) {
             error = QString("Не удалось загрузить подробности результата.");
             return {};
         }
         const ExerciseSpec &question =
-            questions.at(static_cast<std::size_t>(questionNumber - 1));
+            questions.at(static_cast<size_t>(questionNumber - 1));
         const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(question.type);
         if (!strategy) {
             error = QString("В тесте найден неподдерживаемый тип задания.");
@@ -284,12 +284,12 @@ std::vector<StudentAssessmentResult> readDetailedResults(QSqlQuery &query, QStri
         detail.statement = QString::fromUtf8(strategy->statement(question.data).c_str());
         detail.submittedAnswer = query.value(10).toString();
         detail.correct = query.value(11).toBool();
-        result.at(resultIndex->second).questions.push_back(std::move(detail));
+        result.at(resultIndex->second).questions.push_back(move(detail));
     }
     return result;
 }
 
-std::vector<AssessmentSummary> listTests(bool teacher, qint64 userId, QString &error)
+vector<AssessmentSummary> listTests(bool teacher, qint64 userId, QString &error)
 {
     // Один общий SELECT: у преподавателя считаются все сдачи его тестов,
     // у студента — только его собственные попытки.
@@ -309,7 +309,7 @@ std::vector<AssessmentSummary> listTests(bool teacher, qint64 userId, QString &e
         attemptsSql + QString(" FROM assessment_test t WHERE ") + whereSql +
         QString(" ORDER BY t.created_at DESC, t.test_id DESC");
 
-    std::vector<AssessmentSummary> result;
+    vector<AssessmentSummary> result;
     QSqlQuery query(Database::instance().connection());
     if (!run(query, sql, {userId}, error)) {
         return result;
@@ -322,12 +322,12 @@ std::vector<AssessmentSummary> listTests(bool teacher, qint64 userId, QString &e
         summary.builtIn = query.value(3).toBool();
         summary.variantCount = query.value(4).toInt();
         summary.attempts = query.value(5).toInt();
-        result.push_back(std::move(summary));
+        result.push_back(move(summary));
     }
     return result;
 }
 
-std::vector<StudentAssessmentResult> resultsFor(bool teacher, qint64 userId, QString &error)
+vector<StudentAssessmentResult> resultsFor(bool teacher, qint64 userId, QString &error)
 {
     const QString sql = QString(
         "SELECT r.attempt_id, t.title, u.username, r.attempt_number, r.score, "
@@ -376,23 +376,23 @@ bool AssessmentRepository::ensureBuiltInTests(QString &error) const
                                .arg(testNumber, 2, 10, QLatin1Char('0')).arg(level);
         AssessmentVariant variant;
         for (int question = 0; question < 10; ++question) {
-            const std::string type = types[question];
+            const string type = types[question];
             const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(type);
             if (!strategy) {
                 error = QString("Не удалось подготовить встроенные задания.");
                 return false;
             }
-            const std::uint32_t seed =
-                static_cast<std::uint32_t>(20261214 + testNumber * 1009 + question * 97);
+            const uint32_t seed =
+                static_cast<uint32_t>(20261214 + testNumber * 1009 + question * 97);
             ExerciseSpec spec{type, strategy->generate(level, seed)};
-            std::string validationError;
+            string validationError;
             if (!strategy->validateData(spec.data, validationError)) {
                 error = QString("Не удалось подготовить встроенные задания.");
                 return false;
             }
-            variant.questions.push_back(std::move(spec));
+            variant.questions.push_back(move(spec));
         }
-        definition.variants.push_back(std::move(variant));
+        definition.variants.push_back(move(variant));
         if (!validateDefinition(definition, error)) {
             return false;
         }
@@ -422,14 +422,14 @@ bool AssessmentRepository::ensureBuiltInTests(QString &error) const
     return true;
 }
 
-std::vector<AssessmentSummary> AssessmentRepository::listForStudent(qint64 studentId,
+vector<AssessmentSummary> AssessmentRepository::listForStudent(qint64 studentId,
                                                                     QString &error) const
 {
     error.clear();
     return listTests(false, studentId, error);
 }
 
-std::vector<AssessmentSummary> AssessmentRepository::listForTeacher(qint64 teacherId,
+vector<AssessmentSummary> AssessmentRepository::listForTeacher(qint64 teacherId,
                                                                     QString &error) const
 {
     error.clear();
@@ -519,16 +519,16 @@ bool AssessmentRepository::start(qint64 studentId, qint64 testId,
                  {testId}, error)) {
             return cancel(database);
         }
-        std::vector<qint64> variantIds;
-        std::vector<int> variantNumbers;
-        std::vector<int> assignmentCounts;
+        vector<qint64> variantIds;
+        vector<int> variantNumbers;
+        vector<int> assignmentCounts;
         while (variantQuery.next()) {
             variantIds.push_back(variantQuery.value(0).toLongLong());
             variantNumbers.push_back(variantQuery.value(1).toInt());
             assignmentCounts.push_back(variantQuery.value(2).toInt());
         }
         variantQuery.finish();
-        const std::size_t selectedVariant =
+        const size_t selectedVariant =
             AssessmentVariantSelection::nextVariantIndex(assignmentCounts);
         if (selectedVariant >= variantIds.size()) {
             cancel(database);
@@ -586,7 +586,7 @@ bool AssessmentRepository::start(qint64 studentId, qint64 testId,
                 {testId, variantId}, error)) {
         return cancel(database);
     }
-    std::vector<ExerciseSpec> questions;
+    vector<ExerciseSpec> questions;
     if (!readStoredQuestions(questionsQuery.value(0), questions, error)) {
         return cancel(database);
     }
@@ -603,12 +603,12 @@ bool AssessmentRepository::start(qint64 studentId, qint64 testId,
     session.builtIn = builtIn;
     session.attemptNumber = attemptCount + 1;
     session.variantNumber = variantNumber;
-    session.questions = std::move(questions);
+    session.questions = move(questions);
     return true;
 }
 
 bool AssessmentRepository::submit(qint64 studentId, const TestSession &session,
-                                  const std::vector<QString> &answers, AssessmentResult &result,
+                                  const vector<QString> &answers, AssessmentResult &result,
                                   QString &error) const
 {
     error.clear();
@@ -637,7 +637,7 @@ bool AssessmentRepository::submit(qint64 studentId, const TestSession &session,
         return cancel(database);
     }
     const bool builtIn = assignmentQuery.value(1).toBool();
-    std::vector<ExerciseSpec> storedQuestions;
+    vector<ExerciseSpec> storedQuestions;
     if (!readStoredQuestions(assignmentQuery.value(2), storedQuestions, error)) {
         return cancel(database);
     }
@@ -662,12 +662,12 @@ bool AssessmentRepository::submit(qint64 studentId, const TestSession &session,
         return false;
     }
 
-    std::vector<bool> correctness;
+    vector<bool> correctness;
     correctness.reserve(storedQuestions.size());
-    std::vector<AssessmentQuestionResult> questionResults;
+    vector<AssessmentQuestionResult> questionResults;
     questionResults.reserve(storedQuestions.size());
     int score = 0;
-    for (std::size_t index = 0; index < storedQuestions.size(); ++index) {
+    for (size_t index = 0; index < storedQuestions.size(); ++index) {
         const ExerciseSpec &question = storedQuestions[index];
         const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(question.type);
         if (!strategy) {
@@ -684,7 +684,7 @@ bool AssessmentRepository::submit(qint64 studentId, const TestSession &session,
         detail.statement = QString::fromUtf8(strategy->statement(question.data).c_str());
         detail.submittedAnswer = answers[index].left(500).trimmed();
         detail.correct = correct;
-        questionResults.push_back(std::move(detail));
+        questionResults.push_back(move(detail));
         if (correct) {
             ++score;
         }
@@ -703,7 +703,7 @@ bool AssessmentRepository::submit(qint64 studentId, const TestSession &session,
     const QDateTime submittedAt = insertAttempt.value(1).toDateTime();
     insertAttempt.finish();
 
-    for (std::size_t index = 0; index < answers.size(); ++index) {
+    for (size_t index = 0; index < answers.size(); ++index) {
         QSqlQuery insertAnswer(database);
         if (!run(insertAnswer,
                  QString("INSERT INTO assessment_answer "
@@ -725,18 +725,18 @@ bool AssessmentRepository::submit(qint64 studentId, const TestSession &session,
     result.attemptNumber = attemptNumber;
     result.variantNumber = session.variantNumber;
     result.submittedAt = submittedAt;
-    result.questions = std::move(questionResults);
+    result.questions = move(questionResults);
     return true;
 }
 
-std::vector<StudentAssessmentResult> AssessmentRepository::resultsForTeacher(qint64 teacherId,
+vector<StudentAssessmentResult> AssessmentRepository::resultsForTeacher(qint64 teacherId,
                                                                              QString &error) const
 {
     error.clear();
     return resultsFor(true, teacherId, error);
 }
 
-std::vector<StudentAssessmentResult> AssessmentRepository::resultsForStudent(qint64 studentId,
+vector<StudentAssessmentResult> AssessmentRepository::resultsForStudent(qint64 studentId,
                                                                              QString &error) const
 {
     error.clear();

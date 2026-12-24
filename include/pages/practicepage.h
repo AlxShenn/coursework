@@ -25,8 +25,8 @@ private:
     void generateRandomProblem();
     void checkAnswer();
     void updateStatement();
-    bool readProblem(std::map<std::string, std::string> &values,
-                     std::map<std::string, std::string> &data,
+    bool readProblem(map<string, string> &values,
+                     map<string, string> &data,
                      QString &error) const;
 
     const ExerciseStrategy *mStrategy = nullptr;
@@ -40,5 +40,5 @@ private:
     QPushButton *mRandomButton = nullptr;
     QPushButton *mCheckButton = nullptr;
     QSpinBox *mDifficulty = nullptr;
-    std::map<std::string, QLineEdit *> mFields;
+    map<string, QLineEdit *> mFields;
 };

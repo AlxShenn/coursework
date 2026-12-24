@@ -9,7 +9,7 @@ using namespace std;
 
 namespace CryptoMath {
 
-constexpr std::int64_t maximumOperand = 1'000'000'000;
+constexpr int64_t maximumOperand = 1'000'000'000;
 
 enum class Algorithm {
     Euclid,
@@ -20,29 +20,29 @@ enum class Algorithm {
 
 struct Input {
     Algorithm algorithm = Algorithm::Euclid;
-    std::int64_t a = 0;
-    std::int64_t b = 0;
-    std::int64_t n = 0;
+    int64_t a = 0;
+    int64_t b = 0;
+    int64_t n = 0;
 };
 
 struct Solution {
-    std::int64_t answer = 0;
-    std::vector<std::string> steps;
+    int64_t answer = 0;
+    vector<string> steps;
 };
 
 struct AlgorithmInfo {
-    std::string key;
-    std::string label;
-    std::string shortDescription;
+    string key;
+    string label;
+    string shortDescription;
 };
 
-const std::map<Algorithm, AlgorithmInfo> &algorithmCatalog();
-std::string algorithmKey(Algorithm algorithm);
-std::string algorithmLabel(Algorithm algorithm);
-bool algorithmFromKey(const std::string &key, Algorithm &algorithm);
+const map<Algorithm, AlgorithmInfo> &algorithmCatalog();
+string algorithmKey(Algorithm algorithm);
+string algorithmLabel(Algorithm algorithm);
+bool algorithmFromKey(const string &key, Algorithm &algorithm);
 
-std::int64_t gcd(std::int64_t a, std::int64_t b);
-bool validate(const Input &input, std::string &error);
-bool solve(const Input &input, Solution &solution, std::string &error);
+int64_t gcd(int64_t a, int64_t b);
+bool validate(const Input &input, string &error);
+bool solve(const Input &input, Solution &solution, string &error);
 
 }
