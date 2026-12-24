@@ -2,6 +2,8 @@
 
 #include <utility>
 
+using namespace std;
+
 namespace CryptoMath {
 namespace {
 

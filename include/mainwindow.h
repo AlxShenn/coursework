@@ -3,6 +3,9 @@
 #include "user.h"
 
 #include <QMainWindow>
+#include <string>
+
+using namespace std;
 
 class AssessmentPage;
 class DashboardPage;
@@ -11,7 +14,7 @@ class PracticePage;
 class QStackedWidget;
 class TheoryPage;
 
-class MainWindow final : public QMainWindow {
+class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit MainWindow(User user, QWidget *parent = nullptr);

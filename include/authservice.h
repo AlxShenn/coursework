@@ -5,7 +5,9 @@
 #include <QString>
 #include <optional>
 
-class AuthService final {
+using namespace std;
+
+class AuthService {
 public:
     bool hasAccounts(bool &hasAccounts, QString &error) const;
     bool hasTeacher(bool &hasTeacher, QString &error) const;

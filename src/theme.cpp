@@ -5,6 +5,9 @@
 #include <QFont>
 #include <QPalette>
 #include <QStyleFactory>
+#include <string>
+
+using namespace std;
 
 namespace {
 const char *const windowColor = "#f3faf5";
@@ -44,7 +47,7 @@ void Theme::apply(QApplication &app)
     app.setPalette(palette);
 
     // Цвета подставляются в QSS один раз через arg(), вместо десятков конкатенаций.
-    const QString style = QStringLiteral(R"(
+    const QString style = QString(R"(
         QWidget { font-size: 10pt; color: %4; }
         QDialog, QMessageBox, QMenu, QMenuBar, QStatusBar, QToolTip {
           background: %1; color: %4; }

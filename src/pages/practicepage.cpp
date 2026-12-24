@@ -17,6 +17,8 @@
 
 #include <cstddef>
 
+using namespace std;
+
 namespace {
 // Меняем objectName, чтобы QSS из theme.cpp перекрасил подсказку;
 // unpolish/polish заставляет Qt пересчитать стиль без пересоздания виджета.
@@ -29,7 +31,7 @@ void setFeedbackStyle(QLabel *label, const QString &objectName)
 
 void clearFeedback(QLabel *label)
 {
-    setFeedbackStyle(label, QStringLiteral("hint"));
+    setFeedbackStyle(label, QString("hint"));
     label->clear();
 }
 } // namespace
@@ -43,7 +45,7 @@ PracticePage::PracticePage(QWidget *parent)
 
     // Граница C++-ядра → Qt: ExerciseRegistry отдаёт стратегии, а форма строится по их fields().
     mTypes = new QListWidget(this);
-    mTypes->setObjectName(QStringLiteral("navigation"));
+    mTypes->setObjectName(QString("navigation"));
     mTypes->setMinimumWidth(230);
     const std::vector<const ExerciseStrategy *> strategies = ExerciseRegistry::instance().strategies();
     for (const ExerciseStrategy *strategy : strategies) {
@@ -54,10 +56,10 @@ PracticePage::PracticePage(QWidget *parent)
     auto *content = new QVBoxLayout;
     content->setSpacing(12);
     mTitle = new QLabel(this);
-    mTitle->setObjectName(QStringLiteral("title"));
+    mTitle->setObjectName(QString("title"));
     mStatement = new QLabel(this);
     mStatement->setWordWrap(true);
-    mStatement->setObjectName(QStringLiteral("hint"));
+    mStatement->setObjectName(QString("hint"));
     content->addWidget(mTitle);
     content->addWidget(mStatement);
 
@@ -68,11 +70,11 @@ PracticePage::PracticePage(QWidget *parent)
     content->addWidget(mFormHost);
 
     auto *difficultyRow = new QHBoxLayout;
-    auto *difficultyLabel = new QLabel(QStringLiteral("Сложность (1–5):"), this);
+    auto *difficultyLabel = new QLabel(QString("Сложность (1–5):"), this);
     mDifficulty = new QSpinBox(this);
     mDifficulty->setRange(1, 5);
     mDifficulty->setValue(3);
-    mDifficulty->setToolTip(QStringLiteral(
+    mDifficulty->setToolTip(QString(
         "Уровень 1: A и B до 50, показатель степени до 8, четыре коэффициента цепной дроби; "
         "φ(N) для простого N. Уровень 5: A и B до 1 000 000, показатель до 128, "
         "восемь коэффициентов до 13; φ(N) для составного числа с четырьмя простыми множителями."));
@@ -82,7 +84,7 @@ PracticePage::PracticePage(QWidget *parent)
     content->addLayout(difficultyRow);
 
     auto *difficultyHint = new QLabel(
-        QStringLiteral("С ростом уровня увеличиваются числа, модуль и показатель степени; "
+        QString("С ростом уровня увеличиваются числа, модуль и показатель степени; "
                        "для функции Эйлера растёт число множителей, для цепной дроби — "
                        "длина и коэффициенты."), this);
     difficultyHint->setWordWrap(true);
@@ -90,12 +92,12 @@ PracticePage::PracticePage(QWidget *parent)
 
     auto *answerRow = new QHBoxLayout;
     mAnswer = new QLineEdit(this);
-    mAnswer->setPlaceholderText(QStringLiteral("Ваш ответ; для дроби — p/q"));
+    mAnswer->setPlaceholderText(QString("Ваш ответ; для дроби — p/q"));
     mAnswer->setMaxLength(100);
-    mRandomButton = new QPushButton(QStringLiteral("Случайное условие"), this);
-    mRandomButton->setObjectName(QStringLiteral("secondaryButton"));
-    mCheckButton = new QPushButton(QStringLiteral("Проверить"), this);
-    mCheckButton->setObjectName(QStringLiteral("primaryButton"));
+    mRandomButton = new QPushButton(QString("Случайное условие"), this);
+    mRandomButton->setObjectName(QString("secondaryButton"));
+    mCheckButton = new QPushButton(QString("Проверить"), this);
+    mCheckButton->setObjectName(QString("primaryButton"));
     answerRow->addWidget(mAnswer, 1);
     answerRow->addWidget(mRandomButton);
     answerRow->addWidget(mCheckButton);
@@ -180,7 +182,7 @@ bool PracticePage::readProblem(std::map<std::string, std::string> &values, Exerc
 {
     values.clear();
     if (!mStrategy) {
-        error = QStringLiteral("Сначала выберите тип задания.");
+        error = QString("Сначала выберите тип задания.");
         return false;
     }
     for (const auto &entry : mFields) {
@@ -217,13 +219,13 @@ void PracticePage::checkAnswer()
     ExerciseData data;
     QString error;
     if (!readProblem(values, data, error)) {
-        setFeedbackStyle(mFeedback, QStringLiteral("warningLabel"));
+        setFeedbackStyle(mFeedback, QString("warningLabel"));
         mFeedback->setText(error);
         return;
     }
     const ExerciseCheck result = mStrategy->check(data, mAnswer->text().trimmed().toStdString());
     setFeedbackStyle(mFeedback, result.valid && result.correct
-                                  ? QStringLiteral("successLabel")
-                                  : QStringLiteral("warningLabel"));
+                                  ? QString("successLabel")
+                                  : QString("warningLabel"));
     mFeedback->setText(QString::fromUtf8(result.message.c_str()));
 }

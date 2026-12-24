@@ -9,6 +9,9 @@
 #include <QCoreApplication>
 #include <QDialog>
 #include <QObject>
+#include <string>
+
+using namespace std;
 
 // Зарезервированный код выхода для «выйти из профиля и показать окно входа снова»:
 // обычный выход из Qt имеет код 0, поэтому цикл ниже отличает эти два случая.
@@ -17,9 +20,9 @@ constexpr int logoutRequestedExitCode = 74;
 int main(int argc, char *argv[])
 {
     QApplication application(argc, argv);
-    QCoreApplication::setApplicationName(QStringLiteral("CryptoMathEducator"));
-    QCoreApplication::setOrganizationName(QStringLiteral("CryptoMath"));
-    QApplication::setApplicationDisplayName(QStringLiteral("CryptoMath Educator"));
+    QCoreApplication::setApplicationName(QString("CryptoMathEducator"));
+    QCoreApplication::setOrganizationName(QString("CryptoMath"));
+    QApplication::setApplicationDisplayName(QString("CryptoMath Educator"));
     Theme::apply(application);
 
     ConnectionSettingsStore::prepareLibpq();

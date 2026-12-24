@@ -5,6 +5,8 @@
 #include <map>
 #include <string>
 
+using namespace std;
+
 class QLabel;
 class QFormLayout;
 class QLineEdit;
@@ -14,7 +16,7 @@ class QSpinBox;
 
 class ExerciseStrategy;
 
-class PracticePage final : public QWidget {
+class PracticePage : public QWidget {
 public:
     explicit PracticePage(QWidget *parent = nullptr);
 

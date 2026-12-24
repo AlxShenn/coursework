@@ -5,6 +5,9 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
+#include <string>
+
+using namespace std;
 
 namespace {
 
@@ -51,24 +54,24 @@ bool Database::open(const ConnectionSettings &settings, QString &error)
 
     if (settings.host.trimmed().isEmpty() || settings.databaseName.trimmed().isEmpty() ||
         settings.userName.trimmed().isEmpty() || settings.port < 1 || settings.port > 65535) {
-        error = QStringLiteral("Неверно заполнены параметры подключения к базе данных.");
+        error = QString("Неверно заполнены параметры подключения к базе данных.");
         return false;
     }
 
     // Граница C++/Qt → SQL: QPSQL — это плагин QtSql, который внутри вызывает C-библиотеку
     // libpq и отправляет SQL-запросы серверу PostgreSQL. Отдельного API-сервера нет.
-    if (!QSqlDatabase::isDriverAvailable(QStringLiteral("QPSQL"))) {
-        error = QStringLiteral(
+    if (!QSqlDatabase::isDriverAvailable(QString("QPSQL"))) {
+        error = QString(
             "Не найден компонент подключения к хранилищу данных. "
             "Переустановите приложение или обратитесь к администратору.");
         return false;
     }
 
-    mConnectionName = QStringLiteral("CryptoMathEducator-%1")
+    mConnectionName = QString("CryptoMathEducator-%1")
                           .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
-    mConnection = QSqlDatabase::addDatabase(QStringLiteral("QPSQL"), mConnectionName);
+    mConnection = QSqlDatabase::addDatabase(QString("QPSQL"), mConnectionName);
     if (!mConnection.isValid()) {
-        error = QStringLiteral(
+        error = QString(
             "Не удалось загрузить компонент подключения к хранилищу данных. "
             "Обратитесь к администратору приложения.");
         close();
@@ -82,12 +85,12 @@ bool Database::open(const ConnectionSettings &settings, QString &error)
         mConnection.setPassword(settings.password);
     }
     mConnection.setConnectOptions(
-        QStringLiteral("connect_timeout=5;application_name=CryptoMathEducator"));
+        QString("connect_timeout=5;application_name=CryptoMathEducator"));
 
     if (!mConnection.open()) {
         const QString reason = userMessage(mConnection.lastError());
         close();
-        error = QStringLiteral("Не удалось подключиться к хранилищу данных. %1\n\n"
+        error = QString("Не удалось подключиться к хранилищу данных. %1\n\n"
                                "Проверьте адрес сервера и учётные данные, либо обратитесь к администратору.")
                     .arg(reason);
         return false;
@@ -99,14 +102,14 @@ bool Database::checkSchema(QString &error) const
 {
     error.clear();
     if (!mConnection.isOpen()) {
-        error = QStringLiteral("Нет соединения с хранилищем данных. Обратитесь к администратору.");
+        error = QString("Нет соединения с хранилищем данных. Обратитесь к администратору.");
         return false;
     }
 
     // Граница C++ → SQL: схема создаётся скриптом database/schema.sql,
     // здесь лишь проверяем наличие всех таблиц и колонки role перед работой.
     QSqlQuery query(mConnection);
-    if (!query.exec(QStringLiteral(
+    if (!query.exec(QString(
             "SELECT to_regclass('public.app_user') IS NOT NULL "
             "AND to_regclass('public.lesson') IS NOT NULL "
             "AND to_regclass('public.assessment_test') IS NOT NULL "
@@ -120,7 +123,7 @@ bool Database::checkSchema(QString &error) const
         return false;
     }
     if (!query.next() || !query.value(0).toBool()) {
-        error = QStringLiteral(
+        error = QString(
             "Приложение не настроено для работы. Обратитесь к администратору.");
         return false;
     }

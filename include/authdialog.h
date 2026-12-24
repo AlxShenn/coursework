@@ -3,12 +3,15 @@
 #include "authservice.h"
 
 #include <QDialog>
+#include <string>
+
+using namespace std;
 
 class QLabel;
 class QLineEdit;
 class QPushButton;
 
-class AuthDialog final : public QDialog {
+class AuthDialog : public QDialog {
 public:
     explicit AuthDialog(QWidget *parent = nullptr);
 

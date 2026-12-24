@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+using namespace std;
+
 using ExerciseData = std::map<std::string, std::string>;
 
 struct ExerciseSpec {
@@ -42,7 +44,7 @@ public:
     virtual ExerciseCheck check(const ExerciseData &data, const std::string &answer) const = 0;
 };
 
-class ExerciseRegistry final {
+class ExerciseRegistry {
 public:
     static ExerciseRegistry &instance();
 

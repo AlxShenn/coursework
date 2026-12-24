@@ -4,10 +4,13 @@
 
 #include <QSqlDatabase>
 #include <QString>
+#include <string>
+
+using namespace std;
 
 class QSqlError;
 
-class Database final {
+class Database {
 public:
     static Database &instance();
 
