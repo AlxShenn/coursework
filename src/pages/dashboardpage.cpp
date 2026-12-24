@@ -9,10 +9,8 @@
 
 #include <utility>
 
-using namespace std;
-
 DashboardPage::DashboardPage(NavigateCallback navigate, QWidget *parent)
-    : QWidget(parent), mNavigate(::move(navigate))
+    : QWidget(parent), mNavigate(std::move(navigate))
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(32, 28, 32, 28);

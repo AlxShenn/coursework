@@ -3,26 +3,22 @@
 #include "variantselector.h"
 
 #include <charconv>
-#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
-#include <numeric>
 #include <random>
 #include <set>
 #include <sstream>
 #include <string>
 #include <vector>
 
-using namespace std;
-
 namespace {
 
-void require(bool condition, const string &message)
+void require(bool condition, const std::string &message)
 {
     if (!condition) {
-        cerr << "Проверка не пройдена: " << message << '\n';
+        std::cerr << "Проверка не пройдена: " << message << '\n';
         exit(EXIT_FAILURE);
     }
 }
@@ -30,14 +26,14 @@ void require(bool condition, const string &message)
 void check(const CryptoMath::Input &input, std::int64_t expected)
 {
     CryptoMath::Solution solution;
-    string error;
+    std::string error;
     require(CryptoMath::solve(input, solution, error), "solve(): " + error);
     require(error.empty(), "успешное вычисление не должно возвращать ошибку");
     require(solution.answer == expected, "неверный эталонный ответ");
     require(!solution.steps.empty(), "для решения сформированы шаги");
 }
 
-std::int64_t parseInt64(const string &text)
+std::int64_t parseInt64(const std::string &text)
 {
     std::int64_t value = 0;
     const char *first = text.data();
@@ -57,7 +53,7 @@ std::int64_t parseInt64(const string &text)
 void reject(const CryptoMath::Input &input)
 {
     CryptoMath::Solution solution;
-    string error;
+    std::string error;
     require(!CryptoMath::solve(input, solution, error), "некорректный ввод отклонён");
     require(!error.empty(), "для неверного ввода сформировано объяснение ошибки");
 }
@@ -68,7 +64,7 @@ int main()
 {
     using CryptoMath::Algorithm;
     using CryptoMath::Input;
-    string error;
+    std::string error;
 
     check({Algorithm::Euclid, 252, 105, 0}, 21);
     check({Algorithm::Euclid, 0, 42, 0}, 42);
@@ -117,9 +113,9 @@ int main()
             require(!strategy->statement(generated).empty(),
                     "у условия есть текст задания: " + strategy->id());
             if (strategy->id() == "continued_fraction") {
-                vector<std::int64_t> coefficients;
-                string token;
-                stringstream input(generated.at("coefficients"));
+                std::vector<std::int64_t> coefficients;
+                std::string token;
+                std::stringstream input(generated.at("coefficients"));
                 while (getline(input, token, ',')) {
                     coefficients.push_back(parseInt64(token));
                 }
@@ -136,13 +132,13 @@ int main()
                     denominator = nextDenominator;
                 }
                 const ExerciseCheck checked = strategy->check(
-                    generated, to_string(numerator) + "/" + to_string(denominator));
+                    generated, std::to_string(numerator) + "/" + std::to_string(denominator));
                 require(checked.valid && checked.correct,
                         "генератор цепных дробей создаёт доступный для ввода ответ");
             }
         }
         for (int level = 1; level <= 5; ++level) {
-            set<ExerciseData> variantConditions;
+            std::set<ExerciseData> variantConditions;
             for (int variant = 0; variant < 3; ++variant) {
                 bool uniqueConditionFound = false;
                 for (std::uint32_t attempt = 0; attempt < 512; ++attempt) {
@@ -164,8 +160,8 @@ int main()
                 "уровень выше шкалы приравнивается к пятому: " + strategy->id());
     }
 
-    vector<int> assignmentsPerVariant(3, 0);
-    vector<std::size_t> firstAssignments;
+    std::vector<int> assignmentsPerVariant(3, 0);
+    std::vector<std::size_t> firstAssignments;
     for (int student = 0; student < 9; ++student) {
         const std::size_t variant =
             AssessmentVariantSelection::nextVariantIndex(assignmentsPerVariant);
@@ -175,19 +171,19 @@ int main()
         }
         ++assignmentsPerVariant[variant];
     }
-    require(firstAssignments == vector<std::size_t>({0, 1, 2}),
+    require(firstAssignments == std::vector<std::size_t>({0, 1, 2}),
             "первые студенты получают разные варианты");
-    require(assignmentsPerVariant == vector<int>({3, 3, 3}),
+    require(assignmentsPerVariant == std::vector<int>({3, 3, 3}),
             "назначения равномерно распределяются между вариантами");
     require(AssessmentVariantSelection::nextVariantIndex({}) == 0,
             "пустой список вариантов возвращает безопасный индекс-заглушку");
 
-    mt19937 generator(20261214u);
+    std::mt19937 generator(20261214u);
     for (int i = 0; i < 500; ++i) {
         const std::int64_t a = static_cast<std::int64_t>(generator() % 1'000'000u);
         const std::int64_t b = static_cast<std::int64_t>(generator() % 1'000'000u);
         if (a != 0 || b != 0) {
-            check({Algorithm::Euclid, a, b, 0}, gcd(a, b));
+            check({Algorithm::Euclid, a, b, 0}, CryptoMath::gcd(a, b));
         }
 
         const std::int64_t modulus = 2 + static_cast<std::int64_t>(generator() % 997u);
@@ -204,16 +200,16 @@ int main()
     for (std::int64_t n = 2; n <= 300; ++n) {
         std::int64_t expectedPhi = 0;
         for (std::int64_t value = 1; value <= n; ++value) {
-            if (gcd(value, n) == 1) {
+            if (CryptoMath::gcd(value, n) == 1) {
                 ++expectedPhi;
             }
         }
         check({Algorithm::EulerTotient, 0, 0, n}, expectedPhi);
 
         for (std::int64_t a = 1; a < n; ++a) {
-            if (gcd(a, n) == 1) {
+            if (CryptoMath::gcd(a, n) == 1) {
                 CryptoMath::Solution inverse;
-                string error;
+                std::string error;
                 require(CryptoMath::solve({Algorithm::ModularInverse, a, 0, n}, inverse, error),
                         "обратный элемент найден для взаимно простых чисел");
                 require((a * inverse.answer) % n == 1, "обратный элемент удовлетворяет сравнению");
@@ -221,6 +217,6 @@ int main()
         }
     }
 
-    cout << "Все проверки математического ядра пройдены.\n";
+    std::cout << "Все проверки математического ядра пройдены.\n";
     return EXIT_SUCCESS;
 }

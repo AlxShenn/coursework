@@ -6,13 +6,14 @@
 #include <QByteArray>
 #include <QCryptographicHash>
 #include <QMessageAuthenticationCode>
-#include <QRandomGenerator>
 #include <QRegularExpression>
+#include <QRandomGenerator>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QVariantList>
 
-using namespace std;
+#include <optional>
 
 namespace {
 constexpr int saltLength = 16;
@@ -26,14 +27,13 @@ QByteArray hmacSha256(const QByteArray &key, const QByteArray &message)
     return QMessageAuthenticationCode::hash(message, key, QCryptographicHash::Sha256);
 }
 
+// PBKDF2-HMAC-SHA256: один блок длиной 32 байта, получаемый цепочкой
+// U1 = HMAC(key, salt || INT(1)), Ui = HMAC(key, U(i-1)) и XOR всех Ui.
+// Храним в PostgreSQL (BYTEA) только соль и итоговый хеш, не сам пароль.
 QByteArray derivePassword(const QString &password, const QByteArray &salt, int iterations)
 {
     const QByteArray key = password.toUtf8();
-    QByteArray block = salt;
-    block.append(char(0));
-    block.append(char(0));
-    block.append(char(0));
-    block.append(char(1));
+    QByteArray block = salt + QByteArray(3, '\0') + QByteArray(1, '\1');
 
     QByteArray u = hmacSha256(key, block);
     QByteArray result = u;
@@ -61,6 +61,8 @@ QByteArray makeSalt()
     return salt;
 }
 
+// Сравниваем все байты, а не выходим на первом расхождении, чтобы время проверки
+// не зависело от того, сколько байт пароля совпало.
 bool constantTimeEqual(const QByteArray &left, const QByteArray &right)
 {
     if (left.size() != right.size()) {
@@ -72,11 +74,6 @@ bool constantTimeEqual(const QByteArray &left, const QByteArray &right)
                       static_cast<unsigned char>(right.at(i));
     }
     return difference == 0;
-}
-
-QString sqlFailure(const QSqlError &cause)
-{
-    return Database::userMessage(cause);
 }
 
 bool createAccount(const QString &username, const QString &password, UserRole role,
@@ -99,7 +96,7 @@ bool createAccount(const QString &username, const QString &password, UserRole ro
     if (!query.prepare(QStringLiteral(
             "INSERT INTO app_user (username, password_salt, password_hash, password_iterations, role) "
             "VALUES (?, ?, ?, ?, ?) RETURNING user_id"))) {
-        error = sqlFailure(query.lastError());
+        error = Database::userMessage(query.lastError());
         return false;
     }
     query.addBindValue(normalizedUsername);
@@ -118,10 +115,10 @@ bool createAccount(const QString &username, const QString &password, UserRole ro
                 teacherQuery.next() && teacherQuery.value(0).toBool()) {
                 error = QStringLiteral("Аккаунт преподавателя уже зарегистрирован в этой учебной группе.");
             } else {
-                error = sqlFailure(cause);
+                error = Database::userMessage(cause);
             }
         } else {
-            error = sqlFailure(cause);
+            error = Database::userMessage(cause);
         }
         return false;
     }
@@ -135,14 +132,33 @@ bool createAccount(const QString &username, const QString &password, UserRole ro
     createdUser.role = role;
     return true;
 }
+
+// Граница C++/Qt → SQL: запросы идут через QSqlQuery(QPSQL), параметры связываются
+// через addBindValue, а не подставляются в текст SQL.
+bool run(QSqlQuery &query, const QString &sql, const QVariantList &binds, QString &error)
+{
+    if (!query.prepare(sql)) {
+        error = Database::userMessage(query.lastError());
+        return false;
+    }
+    for (const QVariant &value : binds) {
+        query.addBindValue(value);
+    }
+    if (!query.exec()) {
+        error = Database::userMessage(query.lastError());
+        return false;
+    }
+    return true;
 }
+
+} // namespace
 
 bool AuthService::hasAccounts(bool &hasAccountsResult, QString &error) const
 {
     error.clear();
     QSqlQuery query(Database::instance().connection());
     if (!query.exec(QStringLiteral("SELECT EXISTS (SELECT 1 FROM app_user LIMIT 1)"))) {
-        error = sqlFailure(query.lastError());
+        error = Database::userMessage(query.lastError());
         return false;
     }
     if (!query.next()) {
@@ -159,7 +175,7 @@ bool AuthService::hasTeacher(bool &hasTeacherResult, QString &error) const
     QSqlQuery query(Database::instance().connection());
     if (!query.exec(QStringLiteral(
             "SELECT EXISTS (SELECT 1 FROM app_user WHERE role = 'teacher')"))) {
-        error = sqlFailure(query.lastError());
+        error = Database::userMessage(query.lastError());
         return false;
     }
     if (!query.next()) {
@@ -205,28 +221,25 @@ bool AuthService::registerTeacher(const QString &username, const QString &passwo
     return true;
 }
 
-optional<User> AuthService::authenticate(const QString &username, const QString &password,
-                                         QString &error) const
+std::optional<User> AuthService::authenticate(const QString &username, const QString &password,
+                                              QString &error) const
 {
     error.clear();
     const QString normalizedUsername = username.trimmed();
     QSqlQuery query(Database::instance().connection());
-    if (!query.prepare(QStringLiteral(
-            "SELECT user_id, username, password_salt, password_hash, password_iterations, role "
-            "FROM app_user WHERE username = ?"))) {
-        error = sqlFailure(query.lastError());
-        return nullopt;
-    }
-    query.addBindValue(normalizedUsername);
-    if (!query.exec()) {
-        error = sqlFailure(query.lastError());
-        return nullopt;
+    if (!run(query,
+             QStringLiteral("SELECT user_id, username, password_salt, password_hash, "
+                            "password_iterations, role FROM app_user WHERE username = ?"),
+             {normalizedUsername}, error)) {
+        return std::nullopt;
     }
 
     if (!query.next()) {
+        // Гонка по времени: даже для несуществующего логина тратим столько же времени
+        // на PBKDF2, сколько на проверку реального аккаунта.
         const QByteArray dummySalt(saltLength, '\0');
         (void)derivePassword(password, dummySalt, pbkdf2Iterations);
-        return nullopt;
+        return std::nullopt;
     }
 
     const QByteArray salt = query.value(2).toByteArray();
@@ -235,18 +248,18 @@ optional<User> AuthService::authenticate(const QString &username, const QString 
     if (salt.size() != saltLength || storedHash.size() != hashLength ||
         iterations < minimumIterations || iterations > maximumIterations) {
         error = QStringLiteral("Параметры проверки учётной записи повреждены. Обратитесь к администратору.");
-        return nullopt;
+        return std::nullopt;
     }
 
     const QByteArray candidate = derivePassword(password, salt, iterations);
     if (!constantTimeEqual(candidate, storedHash)) {
-        return nullopt;
+        return std::nullopt;
     }
 
     const QString role = query.value(5).toString();
     if (role != QStringLiteral("student") && role != QStringLiteral("teacher")) {
         error = QStringLiteral("Для учётной записи назначена неизвестная роль.");
-        return nullopt;
+        return std::nullopt;
     }
     User user;
     user.id = query.value(0).toLongLong();

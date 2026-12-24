@@ -6,6 +6,8 @@ set -eu
 psql --set=ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
     --file=/db/schema.sql
 
+# Граница sh → SQL: переменные окружения из docker-compose.yml передаются в psql
+# через \getenv, а SELECT format(...)\gexec выполняет сгенерированный CREATE ROLE.
 psql --set=ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
 \getenv appDbPassword APP_DB_PASSWORD
 \getenv dbName POSTGRES_DB

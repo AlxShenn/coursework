@@ -12,45 +12,50 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
+#include <QVariantList>
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <map>
 #include <set>
 #include <utility>
 
-using namespace std;
-
 namespace {
 
-QString sqlFailure(const QSqlError &cause)
+// Граница C++/Qt → SQL: unify prepare/bind/exec и перевод SQLSTATE в сообщение,
+// чтобы в каждом из десятков запросов не повторять одну и ту же проверку.
+bool run(QSqlQuery &query, const QString &sql, const QVariantList &binds, QString &error)
 {
-    return Database::userMessage(cause);
+    if (!query.prepare(sql)) {
+        error = Database::userMessage(query.lastError());
+        return false;
+    }
+    for (const QVariant &value : binds) {
+        query.addBindValue(value);
+    }
+    if (!query.exec()) {
+        error = Database::userMessage(query.lastError());
+        return false;
+    }
+    return true;
 }
 
-bool beginTransaction(QSqlDatabase &database, QString &error)
+// То же, но сразу читаем первую строку результата; если её нет, error не остаётся пустым.
+bool runRow(QSqlQuery &query, const QString &sql, const QVariantList &binds, QString &error)
 {
-    if (database.transaction()) {
+    if (!run(query, sql, binds, error)) {
+        return false;
+    }
+    if (query.next()) {
         return true;
     }
-    error = sqlFailure(database.lastError());
+    error = QStringLiteral("Не удалось выполнить действие. Повторите попытку или обратитесь к администратору.");
     return false;
 }
 
-bool rollbackWithError(QSqlDatabase &database, const QSqlError &cause, QString &error)
+// Откатываем транзакцию; error уже заполнен вызовом run().
+bool cancel(QSqlDatabase &database)
 {
-    database.rollback();
-    error = sqlFailure(cause);
-    return false;
-}
-
-bool commitTransaction(QSqlDatabase &database, QString &error)
-{
-    if (database.commit()) {
-        return true;
-    }
-    error = sqlFailure(database.lastError());
     database.rollback();
     return false;
 }
@@ -76,7 +81,7 @@ ExerciseData dataFromJson(const QJsonObject &object)
     return result;
 }
 
-QJsonArray questionsToJson(const vector<ExerciseSpec> &questions)
+QJsonArray questionsToJson(const std::vector<ExerciseSpec> &questions)
 {
     QJsonArray result;
     for (const ExerciseSpec &question : questions) {
@@ -88,7 +93,7 @@ QJsonArray questionsToJson(const vector<ExerciseSpec> &questions)
     return result;
 }
 
-bool questionsFromJson(const QJsonArray &array, vector<ExerciseSpec> &questions,
+bool questionsFromJson(const QJsonArray &array, std::vector<ExerciseSpec> &questions,
                        QString &error)
 {
     questions.clear();
@@ -102,7 +107,7 @@ bool questionsFromJson(const QJsonArray &array, vector<ExerciseSpec> &questions,
             return false;
         }
         const QJsonObject item = value.toObject();
-        const string type = item.value(QStringLiteral("type")).toString().toStdString();
+        const std::string type = item.value(QStringLiteral("type")).toString().toStdString();
         const QJsonValue dataValue = item.value(QStringLiteral("data"));
         const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(type);
         if (!strategy || !dataValue.isObject()) {
@@ -110,13 +115,13 @@ bool questionsFromJson(const QJsonArray &array, vector<ExerciseSpec> &questions,
             return false;
         }
         ExerciseSpec question{type, dataFromJson(dataValue.toObject())};
-        string validationError;
+        std::string validationError;
         if (!strategy->validateData(question.data, validationError)) {
             error = QStringLiteral("Некорректное условие задания: %1")
                         .arg(QString::fromUtf8(validationError.c_str()));
             return false;
         }
-        questions.push_back(move(question));
+        questions.push_back(std::move(question));
     }
     return true;
 }
@@ -136,7 +141,8 @@ bool validateDefinition(const AssessmentDefinition &definition, QString &error)
         error = QStringLiteral("В каждом варианте должно быть от 1 до 100 заданий.");
         return false;
     }
-    set<QByteArray> variantFingerprints;
+    // Отпечаток JSON нужен, чтобы не допустить двух одинаковых вариантов.
+    std::set<QByteArray> variantFingerprints;
     for (const AssessmentVariant &variant : definition.variants) {
         const QByteArray fingerprint =
             QJsonDocument(questionsToJson(variant.questions)).toJson(QJsonDocument::Compact);
@@ -150,7 +156,7 @@ bool validateDefinition(const AssessmentDefinition &definition, QString &error)
         }
         for (const ExerciseSpec &question : variant.questions) {
             const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(question.type);
-            string validationError;
+            std::string validationError;
             if (!strategy || !strategy->validateData(question.data, validationError)) {
                 error = strategy
                     ? QStringLiteral("Некорректное условие: %1")
@@ -168,59 +174,50 @@ bool insertDefinition(QSqlDatabase &database, const AssessmentDefinition &defini
                       qint64 teacherId, const QString &builtInKey,
                       bool publish, QString &error)
 {
+    // Встроенные тесты обновляются по builtin_key (ON CONFLICT DO NOTHING),
+    // поэтому повторный запуск не создаёт дубликатов.
+    const bool builtIn = !builtInKey.isEmpty();
+    const QString testSql = builtIn
+        ? QStringLiteral("INSERT INTO assessment_test (title, created_at, is_builtin, builtin_key, is_published) "
+                         "VALUES (?, CURRENT_TIMESTAMP, TRUE, ?, TRUE) "
+                         "ON CONFLICT (builtin_key) DO NOTHING RETURNING test_id")
+        : QStringLiteral("INSERT INTO assessment_test (title, created_by, is_builtin, is_published) "
+                         "VALUES (?, ?, FALSE, ?) RETURNING test_id");
+    const QVariantList testBinds = builtIn
+        ? QVariantList{definition.title.trimmed(), builtInKey}
+        : QVariantList{definition.title.trimmed(), teacherId, publish};
+
     QSqlQuery testQuery(database);
-    if (builtInKey.isEmpty()) {
-        if (!testQuery.prepare(QStringLiteral(
-                "INSERT INTO assessment_test (title, created_by, is_builtin, is_published) "
-                "VALUES (?, ?, FALSE, ?) RETURNING test_id"))) {
-            return rollbackWithError(database, testQuery.lastError(), error);
-        }
-        testQuery.addBindValue(definition.title.trimmed());
-        testQuery.addBindValue(teacherId);
-        testQuery.addBindValue(publish);
-    } else {
-        if (!testQuery.prepare(QStringLiteral(
-                "INSERT INTO assessment_test (title, created_at, is_builtin, builtin_key, is_published) "
-                "VALUES (?, CURRENT_TIMESTAMP, TRUE, ?, TRUE) "
-                "ON CONFLICT (builtin_key) DO NOTHING RETURNING test_id"))) {
-            return rollbackWithError(database, testQuery.lastError(), error);
-        }
-        testQuery.addBindValue(definition.title.trimmed());
-        testQuery.addBindValue(builtInKey);
-    }
-    if (!testQuery.exec()) {
-        return rollbackWithError(database, testQuery.lastError(), error);
+    if (!run(testQuery, testSql, testBinds, error)) {
+        return cancel(database);
     }
     if (!testQuery.next()) {
         testQuery.finish();
-        return true;
+        return true; // встроенный тест уже был в базе
     }
     const qint64 testId = testQuery.value(0).toLongLong();
     testQuery.finish();
 
     int variantNumber = 1;
     for (const AssessmentVariant &variant : definition.variants) {
+        const QString questionsJson = QString::fromUtf8(
+            QJsonDocument(questionsToJson(variant.questions)).toJson(QJsonDocument::Compact));
         QSqlQuery variantQuery(database);
-        if (!variantQuery.prepare(QStringLiteral(
-                "INSERT INTO assessment_variant (test_id, variant_number, questions) "
-                "VALUES (?, ?, CAST(? AS jsonb))"))) {
-            return rollbackWithError(database, variantQuery.lastError(), error);
-        }
-        variantQuery.addBindValue(testId);
-        variantQuery.addBindValue(variantNumber++);
-        variantQuery.addBindValue(QString::fromUtf8(
-            QJsonDocument(questionsToJson(variant.questions)).toJson(QJsonDocument::Compact)));
-        if (!variantQuery.exec()) {
-            return rollbackWithError(database, variantQuery.lastError(), error);
+        if (!run(variantQuery,
+                 QStringLiteral("INSERT INTO assessment_variant (test_id, variant_number, questions) "
+                                "VALUES (?, ?, CAST(? AS jsonb))"),
+                 {testId, variantNumber++, questionsJson}, error)) {
+            return cancel(database);
         }
     }
     return true;
 }
 
-bool readStoredQuestions(const QVariant &value, vector<ExerciseSpec> &questions,
+bool readStoredQuestions(const QVariant &value, std::vector<ExerciseSpec> &questions,
                          QString &error)
 {
     QJsonParseError parseError;
+    // PostgreSQL хранит задания в колонке questions типа JSONB; Qt получает её как QString.
     const QJsonDocument document = QJsonDocument::fromJson(value.toString().toUtf8(), &parseError);
     if (parseError.error != QJsonParseError::NoError || !document.isArray()) {
         error = QStringLiteral("Не удалось открыть вариант теста. Обратитесь к преподавателю.");
@@ -229,21 +226,23 @@ bool readStoredQuestions(const QVariant &value, vector<ExerciseSpec> &questions,
     return questionsFromJson(document.array(), questions, error);
 }
 
-vector<StudentAssessmentResult> readDetailedResults(QSqlQuery &query, QString &error)
+std::vector<StudentAssessmentResult> readDetailedResults(QSqlQuery &query, QString &error)
 {
-    vector<StudentAssessmentResult> result;
-    map<qint64, std::size_t> resultIndexes;
-    map<qint64, vector<ExerciseSpec>> questionsByAttempt;
+    std::vector<StudentAssessmentResult> result;
+    std::map<qint64, std::size_t> resultIndexes;
+    std::map<qint64, std::vector<ExerciseSpec>> questionsByAttempt;
     if (!query.exec()) {
-        error = sqlFailure(query.lastError());
+        error = Database::userMessage(query.lastError());
         return result;
     }
 
+    // Столбцы 0..11 задаёт общий SELECT в resultsFor(): сначала данные попытки,
+    // затем по строке на каждый ответ; вопросы берём из JSONB (столбец 8).
     while (query.next()) {
         const qint64 attemptId = query.value(0).toLongLong();
         auto resultIndex = resultIndexes.find(attemptId);
         if (resultIndex == resultIndexes.end()) {
-            vector<ExerciseSpec> questions;
+            std::vector<ExerciseSpec> questions;
             if (!readStoredQuestions(query.value(8), questions, error)) {
                 return {};
             }
@@ -260,18 +259,19 @@ vector<StudentAssessmentResult> readDetailedResults(QSqlQuery &query, QString &e
                 return {};
             }
             resultIndexes.emplace(attemptId, result.size());
-            questionsByAttempt.emplace(attemptId, move(questions));
-            result.push_back(move(attempt));
+            questionsByAttempt.emplace(attemptId, std::move(questions));
+            result.push_back(std::move(attempt));
             resultIndex = resultIndexes.find(attemptId);
         }
 
         const int questionNumber = query.value(9).toInt();
-        const vector<ExerciseSpec> &questions = questionsByAttempt.at(attemptId);
+        const std::vector<ExerciseSpec> &questions = questionsByAttempt.at(attemptId);
         if (questionNumber < 1 || questionNumber > static_cast<int>(questions.size())) {
             error = QStringLiteral("Не удалось загрузить подробности результата.");
             return {};
         }
-        const ExerciseSpec &question = questions.at(static_cast<std::size_t>(questionNumber - 1));
+        const ExerciseSpec &question =
+            questions.at(static_cast<std::size_t>(questionNumber - 1));
         const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(question.type);
         if (!strategy) {
             error = QStringLiteral("В тесте найден неподдерживаемый тип задания.");
@@ -282,12 +282,83 @@ vector<StudentAssessmentResult> readDetailedResults(QSqlQuery &query, QString &e
         detail.statement = QString::fromUtf8(strategy->statement(question.data).c_str());
         detail.submittedAnswer = query.value(10).toString();
         detail.correct = query.value(11).toBool();
-        result.at(resultIndex->second).questions.push_back(move(detail));
+        result.at(resultIndex->second).questions.push_back(std::move(detail));
     }
     return result;
 }
 
+std::vector<AssessmentSummary> listTests(bool teacher, qint64 userId, QString &error)
+{
+    // Один общий SELECT: у преподавателя считаются все сдачи его тестов,
+    // у студента — только его собственные попытки.
+    const QString attemptsSql = teacher
+        ? QStringLiteral("(SELECT COUNT(*) FROM assessment_attempt r "
+                         "JOIN test_assignment a ON a.assignment_id = r.assignment_id "
+                         "WHERE a.test_id = t.test_id)")
+        : QStringLiteral("(SELECT COUNT(*) FROM test_assignment a "
+                         "JOIN assessment_attempt r ON r.assignment_id = a.assignment_id "
+                         "WHERE a.test_id = t.test_id AND a.student_id = ?)");
+    const QString whereSql = teacher
+        ? QStringLiteral("t.created_by = ? AND t.is_builtin = FALSE")
+        : QStringLiteral("t.is_builtin = TRUE OR t.is_published = TRUE");
+    const QString sql = QStringLiteral(
+        "SELECT t.test_id, t.title, t.created_at, t.is_builtin, "
+        "(SELECT COUNT(*) FROM assessment_variant v WHERE v.test_id = t.test_id), ") +
+        attemptsSql + QStringLiteral(" FROM assessment_test t WHERE ") + whereSql +
+        QStringLiteral(" ORDER BY t.created_at DESC, t.test_id DESC");
+
+    std::vector<AssessmentSummary> result;
+    QSqlQuery query(Database::instance().connection());
+    if (!run(query, sql, {userId}, error)) {
+        return result;
+    }
+    while (query.next()) {
+        AssessmentSummary summary;
+        summary.id = query.value(0).toLongLong();
+        summary.title = query.value(1).toString();
+        summary.createdAt = query.value(2).toDateTime();
+        summary.builtIn = query.value(3).toBool();
+        summary.variantCount = query.value(4).toInt();
+        summary.attempts = query.value(5).toInt();
+        result.push_back(std::move(summary));
+    }
+    return result;
 }
+
+std::vector<StudentAssessmentResult> resultsFor(bool teacher, qint64 userId, QString &error)
+{
+    const QString sql = QStringLiteral(
+        "SELECT r.attempt_id, t.title, u.username, r.attempt_number, r.score, "
+        "r.question_count, r.submitted_at, v.variant_number, v.questions, "
+        "aa.question_number, aa.submitted_answer, aa.is_correct "
+        "FROM assessment_attempt r "
+        "JOIN test_assignment a ON a.assignment_id = r.assignment_id "
+        "JOIN assessment_test t ON t.test_id = a.test_id "
+        "JOIN assessment_variant v ON v.test_id = a.test_id AND v.variant_id = a.variant_id "
+        "JOIN app_user u ON u.user_id = a.student_id "
+        "JOIN assessment_answer aa ON aa.attempt_id = r.attempt_id ") +
+        (teacher
+             ? QStringLiteral("WHERE t.created_by = ? AND t.is_builtin = FALSE "
+                              "ORDER BY r.submitted_at DESC, t.title, u.username, "
+                              "r.attempt_number, aa.question_number")
+             : QStringLiteral("WHERE a.student_id = ? "
+                              "ORDER BY r.submitted_at DESC, t.title, "
+                              "r.attempt_number, aa.question_number"));
+
+    QSqlQuery query(Database::instance().connection());
+    if (!run(query, sql, {userId}, error)) {
+        return {};
+    }
+    return readDetailedResults(query, error);
+}
+
+const QString assignmentSelectSql = QStringLiteral(
+    "SELECT a.assignment_id, a.variant_id, v.variant_number "
+    "FROM test_assignment a JOIN assessment_variant v "
+    "ON v.test_id = a.test_id AND v.variant_id = a.variant_id "
+    "WHERE a.test_id = ? AND a.student_id = ? FOR UPDATE OF a");
+
+} // namespace
 
 bool AssessmentRepository::ensureBuiltInTests(QString &error) const
 {
@@ -303,117 +374,64 @@ bool AssessmentRepository::ensureBuiltInTests(QString &error) const
                                .arg(testNumber, 2, 10, QLatin1Char('0')).arg(level);
         AssessmentVariant variant;
         for (int question = 0; question < 10; ++question) {
-            const string type = types[question];
+            const std::string type = types[question];
             const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(type);
             if (!strategy) {
                 error = QStringLiteral("Не удалось подготовить встроенные задания.");
                 return false;
             }
-            const std::uint32_t seed = static_cast<std::uint32_t>(20261214 + testNumber * 1009 + question * 97);
+            const std::uint32_t seed =
+                static_cast<std::uint32_t>(20261214 + testNumber * 1009 + question * 97);
             ExerciseSpec spec{type, strategy->generate(level, seed)};
-            string validationError;
+            std::string validationError;
             if (!strategy->validateData(spec.data, validationError)) {
                 error = QStringLiteral("Не удалось подготовить встроенные задания.");
                 return false;
             }
-            variant.questions.push_back(move(spec));
+            variant.questions.push_back(std::move(spec));
         }
-        definition.variants.push_back(move(variant));
+        definition.variants.push_back(std::move(variant));
         if (!validateDefinition(definition, error)) {
             return false;
         }
+
         QSqlDatabase database = Database::instance().connection();
-        if (!beginTransaction(database, error)) {
+        if (!database.transaction()) {
+            error = Database::userMessage(database.lastError());
             return false;
         }
         const QString builtInKey = QStringLiteral("self-check-%1")
                                        .arg(testNumber, 2, 10, QLatin1Char('0'));
         QSqlQuery titleQuery(database);
-        if (!titleQuery.prepare(QStringLiteral(
-                "UPDATE assessment_test SET title = ? WHERE builtin_key = ?"))) {
-            return rollbackWithError(database, titleQuery.lastError(), error);
-        }
-        titleQuery.addBindValue(definition.title);
-        titleQuery.addBindValue(builtInKey);
-        if (!titleQuery.exec()) {
-            return rollbackWithError(database, titleQuery.lastError(), error);
+        if (!run(titleQuery,
+                 QStringLiteral("UPDATE assessment_test SET title = ? WHERE builtin_key = ?"),
+                 {definition.title, builtInKey}, error)) {
+            return cancel(database);
         }
         if (!insertDefinition(database, definition, 0, builtInKey, true, error)) {
             return false;
         }
-        if (!commitTransaction(database, error)) {
+        if (!database.commit()) {
+            error = Database::userMessage(database.lastError());
+            database.rollback();
             return false;
         }
     }
     return true;
 }
 
-vector<AssessmentSummary> AssessmentRepository::listForStudent(qint64 studentId,
-                                                                QString &error) const
+std::vector<AssessmentSummary> AssessmentRepository::listForStudent(qint64 studentId,
+                                                                    QString &error) const
 {
     error.clear();
-    vector<AssessmentSummary> result;
-    QSqlQuery query(Database::instance().connection());
-    if (!query.prepare(QStringLiteral(
-            "SELECT t.test_id, t.title, t.created_at, t.is_builtin, "
-            "(SELECT COUNT(*) FROM assessment_variant v WHERE v.test_id = t.test_id), "
-            "(SELECT COUNT(*) FROM test_assignment a JOIN assessment_attempt r "
-            "ON r.assignment_id = a.assignment_id WHERE a.test_id = t.test_id AND a.student_id = ?) "
-            "FROM assessment_test t WHERE t.is_builtin = TRUE OR t.is_published = TRUE "
-            "ORDER BY t.created_at DESC, t.test_id DESC"))) {
-        error = sqlFailure(query.lastError());
-        return result;
-    }
-    query.addBindValue(studentId);
-    if (!query.exec()) {
-        error = sqlFailure(query.lastError());
-        return result;
-    }
-    while (query.next()) {
-        AssessmentSummary summary;
-        summary.id = query.value(0).toLongLong();
-        summary.title = query.value(1).toString();
-        summary.createdAt = query.value(2).toDateTime();
-        summary.builtIn = query.value(3).toBool();
-        summary.variantCount = query.value(4).toInt();
-        summary.attempts = query.value(5).toInt();
-        result.push_back(move(summary));
-    }
-    return result;
+    return listTests(false, studentId, error);
 }
 
-vector<AssessmentSummary> AssessmentRepository::listForTeacher(qint64 teacherId,
-                                                                QString &error) const
+std::vector<AssessmentSummary> AssessmentRepository::listForTeacher(qint64 teacherId,
+                                                                    QString &error) const
 {
     error.clear();
-    vector<AssessmentSummary> result;
-    QSqlQuery query(Database::instance().connection());
-    if (!query.prepare(QStringLiteral(
-            "SELECT t.test_id, t.title, t.created_at, t.is_builtin, "
-            "(SELECT COUNT(*) FROM assessment_variant v WHERE v.test_id = t.test_id), "
-            "(SELECT COUNT(*) FROM assessment_attempt r JOIN test_assignment a "
-            "ON a.assignment_id = r.assignment_id WHERE a.test_id = t.test_id) "
-            "FROM assessment_test t WHERE t.created_by = ? AND t.is_builtin = FALSE "
-            "ORDER BY t.created_at DESC, t.test_id DESC"))) {
-        error = sqlFailure(query.lastError());
-        return result;
-    }
-    query.addBindValue(teacherId);
-    if (!query.exec()) {
-        error = sqlFailure(query.lastError());
-        return result;
-    }
-    while (query.next()) {
-        AssessmentSummary summary;
-        summary.id = query.value(0).toLongLong();
-        summary.title = query.value(1).toString();
-        summary.createdAt = query.value(2).toDateTime();
-        summary.builtIn = query.value(3).toBool();
-        summary.variantCount = query.value(4).toInt();
-        summary.attempts = query.value(5).toInt();
-        result.push_back(move(summary));
-    }
-    return result;
+    return listTests(true, teacherId, error);
 }
 
 bool AssessmentRepository::createPublished(qint64 teacherId,
@@ -425,13 +443,19 @@ bool AssessmentRepository::createPublished(qint64 teacherId,
         return false;
     }
     QSqlDatabase database = Database::instance().connection();
-    if (!beginTransaction(database, error)) {
+    if (!database.transaction()) {
+        error = Database::userMessage(database.lastError());
         return false;
     }
     if (!insertDefinition(database, definition, teacherId, QString(), true, error)) {
         return false;
     }
-    return commitTransaction(database, error);
+    if (!database.commit()) {
+        error = Database::userMessage(database.lastError());
+        database.rollback();
+        return false;
+    }
+    return true;
 }
 
 bool AssessmentRepository::start(qint64 studentId, qint64 testId,
@@ -439,21 +463,20 @@ bool AssessmentRepository::start(qint64 studentId, qint64 testId,
 {
     error.clear();
     QSqlDatabase database = Database::instance().connection();
-    if (!beginTransaction(database, error)) {
+    if (!database.transaction()) {
+        error = Database::userMessage(database.lastError());
         return false;
     }
+
     QSqlQuery testQuery(database);
-    if (!testQuery.prepare(QStringLiteral(
-            "SELECT title, is_builtin, is_published FROM assessment_test "
-            "WHERE test_id = ? FOR UPDATE"))) {
-        return rollbackWithError(database, testQuery.lastError(), error);
+    if (!run(testQuery,
+             QStringLiteral("SELECT title, is_builtin, is_published FROM assessment_test "
+                            "WHERE test_id = ? FOR UPDATE"),
+             {testId}, error)) {
+        return cancel(database);
     }
-    testQuery.addBindValue(testId);
-    if (!testQuery.exec() || !testQuery.next()) {
-        if (testQuery.lastError().isValid()) {
-            return rollbackWithError(database, testQuery.lastError(), error);
-        }
-        database.rollback();
+    if (!testQuery.next()) {
+        cancel(database);
         error = QStringLiteral("Тест не найден или недоступен.");
         return false;
     }
@@ -462,26 +485,19 @@ bool AssessmentRepository::start(qint64 studentId, qint64 testId,
     const bool published = testQuery.value(2).toBool();
     testQuery.finish();
     if (!builtIn && !published) {
-        database.rollback();
+        cancel(database);
         error = QStringLiteral("Тест ещё не опубликован.");
         return false;
     }
 
+    // FOR UPDATE OF a блокирует назначение, пока идёт выборка варианта:
+    // два студента, стартующие одновременно, не получат один вариант.
     qint64 assignmentId = 0;
     qint64 variantId = 0;
     int variantNumber = 0;
     QSqlQuery assignmentQuery(database);
-    if (!assignmentQuery.prepare(QStringLiteral(
-            "SELECT a.assignment_id, a.variant_id, v.variant_number "
-            "FROM test_assignment a JOIN assessment_variant v "
-            "ON v.test_id = a.test_id AND v.variant_id = a.variant_id "
-            "WHERE a.test_id = ? AND a.student_id = ? FOR UPDATE OF a"))) {
-        return rollbackWithError(database, assignmentQuery.lastError(), error);
-    }
-    assignmentQuery.addBindValue(testId);
-    assignmentQuery.addBindValue(studentId);
-    if (!assignmentQuery.exec()) {
-        return rollbackWithError(database, assignmentQuery.lastError(), error);
+    if (!run(assignmentQuery, assignmentSelectSql, {testId, studentId}, error)) {
+        return cancel(database);
     }
     if (assignmentQuery.next()) {
         assignmentId = assignmentQuery.value(0).toLongLong();
@@ -492,21 +508,18 @@ bool AssessmentRepository::start(qint64 studentId, qint64 testId,
 
     if (assignmentId == 0) {
         QSqlQuery variantQuery(database);
-        if (!variantQuery.prepare(QStringLiteral(
-                "SELECT v.variant_id, v.variant_number, COUNT(a.assignment_id) "
-                "FROM assessment_variant v LEFT JOIN test_assignment a "
-                "ON a.test_id = v.test_id AND a.variant_id = v.variant_id "
-                "WHERE v.test_id = ? GROUP BY v.variant_id, v.variant_number "
-                "ORDER BY v.variant_number"))) {
-            return rollbackWithError(database, variantQuery.lastError(), error);
+        if (!run(variantQuery,
+                 QStringLiteral("SELECT v.variant_id, v.variant_number, COUNT(a.assignment_id) "
+                                "FROM assessment_variant v LEFT JOIN test_assignment a "
+                                "ON a.test_id = v.test_id AND a.variant_id = v.variant_id "
+                                "WHERE v.test_id = ? GROUP BY v.variant_id, v.variant_number "
+                                "ORDER BY v.variant_number"),
+                 {testId}, error)) {
+            return cancel(database);
         }
-        variantQuery.addBindValue(testId);
-        if (!variantQuery.exec()) {
-            return rollbackWithError(database, variantQuery.lastError(), error);
-        }
-        vector<qint64> variantIds;
-        vector<int> variantNumbers;
-        vector<int> assignmentCounts;
+        std::vector<qint64> variantIds;
+        std::vector<int> variantNumbers;
+        std::vector<int> assignmentCounts;
         while (variantQuery.next()) {
             variantIds.push_back(variantQuery.value(0).toLongLong());
             variantNumbers.push_back(variantQuery.value(1).toInt());
@@ -516,25 +529,22 @@ bool AssessmentRepository::start(qint64 studentId, qint64 testId,
         const std::size_t selectedVariant =
             AssessmentVariantSelection::nextVariantIndex(assignmentCounts);
         if (selectedVariant >= variantIds.size()) {
-            database.rollback();
+            cancel(database);
             error = QStringLiteral("У теста пока нет доступных вариантов.");
             return false;
         }
         variantId = variantIds[selectedVariant];
         variantNumber = variantNumbers[selectedVariant];
 
+        // ON CONFLICT DO NOTHING на случай параллельной вставки того же назначения;
+        // если строка уже появилась, перечитываем её под блокировкой ниже.
         QSqlQuery insertAssignment(database);
-        if (!insertAssignment.prepare(QStringLiteral(
-                "INSERT INTO test_assignment (test_id, student_id, variant_id) "
-                "VALUES (?, ?, ?) ON CONFLICT (test_id, student_id) DO NOTHING "
-                "RETURNING assignment_id, variant_id"))) {
-            return rollbackWithError(database, insertAssignment.lastError(), error);
-        }
-        insertAssignment.addBindValue(testId);
-        insertAssignment.addBindValue(studentId);
-        insertAssignment.addBindValue(variantId);
-        if (!insertAssignment.exec()) {
-            return rollbackWithError(database, insertAssignment.lastError(), error);
+        if (!run(insertAssignment,
+                 QStringLiteral("INSERT INTO test_assignment (test_id, student_id, variant_id) "
+                                "VALUES (?, ?, ?) ON CONFLICT (test_id, student_id) DO NOTHING "
+                                "RETURNING assignment_id, variant_id"),
+                 {testId, studentId, variantId}, error)) {
+            return cancel(database);
         }
         if (insertAssignment.next()) {
             assignmentId = insertAssignment.value(0).toLongLong();
@@ -543,17 +553,8 @@ bool AssessmentRepository::start(qint64 studentId, qint64 testId,
         insertAssignment.finish();
         if (assignmentId == 0) {
             QSqlQuery existing(database);
-            if (!existing.prepare(QStringLiteral(
-                    "SELECT a.assignment_id, a.variant_id, v.variant_number "
-                    "FROM test_assignment a JOIN assessment_variant v "
-                    "ON v.test_id = a.test_id AND v.variant_id = a.variant_id "
-                    "WHERE a.test_id = ? AND a.student_id = ? FOR UPDATE OF a"))) {
-                return rollbackWithError(database, existing.lastError(), error);
-            }
-            existing.addBindValue(testId);
-            existing.addBindValue(studentId);
-            if (!existing.exec() || !existing.next()) {
-                return rollbackWithError(database, existing.lastError(), error);
+            if (!runRow(existing, assignmentSelectSql, {testId, studentId}, error)) {
+                return cancel(database);
             }
             assignmentId = existing.value(0).toLongLong();
             variantId = existing.value(1).toLongLong();
@@ -563,39 +564,34 @@ bool AssessmentRepository::start(qint64 studentId, qint64 testId,
     }
 
     QSqlQuery countQuery(database);
-    if (!countQuery.prepare(QStringLiteral(
-            "SELECT COUNT(*) FROM assessment_attempt WHERE assignment_id = ?"))) {
-        return rollbackWithError(database, countQuery.lastError(), error);
-    }
-    countQuery.addBindValue(assignmentId);
-    if (!countQuery.exec() || !countQuery.next()) {
-        return rollbackWithError(database, countQuery.lastError(), error);
+    if (!runRow(countQuery,
+                QStringLiteral("SELECT COUNT(*) FROM assessment_attempt WHERE assignment_id = ?"),
+                {assignmentId}, error)) {
+        return cancel(database);
     }
     const int attemptCount = countQuery.value(0).toInt();
     countQuery.finish();
     if (!builtIn && attemptCount > 0) {
-        database.rollback();
+        cancel(database);
         error = QStringLiteral("Назначенный тест уже сдан; повторная попытка недоступна.");
         return false;
     }
 
     QSqlQuery questionsQuery(database);
-    if (!questionsQuery.prepare(QStringLiteral(
-            "SELECT questions FROM assessment_variant WHERE test_id = ? AND variant_id = ?"))) {
-        return rollbackWithError(database, questionsQuery.lastError(), error);
+    if (!runRow(questionsQuery,
+                QStringLiteral("SELECT questions FROM assessment_variant "
+                               "WHERE test_id = ? AND variant_id = ?"),
+                {testId, variantId}, error)) {
+        return cancel(database);
     }
-    questionsQuery.addBindValue(testId);
-    questionsQuery.addBindValue(variantId);
-    if (!questionsQuery.exec() || !questionsQuery.next()) {
-        return rollbackWithError(database, questionsQuery.lastError(), error);
-    }
-    vector<ExerciseSpec> questions;
+    std::vector<ExerciseSpec> questions;
     if (!readStoredQuestions(questionsQuery.value(0), questions, error)) {
-        database.rollback();
-        return false;
+        return cancel(database);
     }
     questionsQuery.finish();
-    if (!commitTransaction(database, error)) {
+    if (!database.commit()) {
+        error = Database::userMessage(database.lastError());
+        database.rollback();
         return false;
     }
 
@@ -605,12 +601,12 @@ bool AssessmentRepository::start(qint64 studentId, qint64 testId,
     session.builtIn = builtIn;
     session.attemptNumber = attemptCount + 1;
     session.variantNumber = variantNumber;
-    session.questions = move(questions);
+    session.questions = std::move(questions);
     return true;
 }
 
 bool AssessmentRepository::submit(qint64 studentId, const TestSession &session,
-                                  const vector<QString> &answers, AssessmentResult &result,
+                                  const std::vector<QString> &answers, AssessmentResult &result,
                                   QString &error) const
 {
     error.clear();
@@ -620,64 +616,60 @@ bool AssessmentRepository::submit(qint64 studentId, const TestSession &session,
         return false;
     }
     QSqlDatabase database = Database::instance().connection();
-    if (!beginTransaction(database, error)) {
+    if (!database.transaction()) {
+        error = Database::userMessage(database.lastError());
         return false;
     }
+
+    // Перечитываем условия из БД под блокировкой, а не доверяем сессии клиента.
     QSqlQuery assignmentQuery(database);
-    if (!assignmentQuery.prepare(QStringLiteral(
-            "SELECT a.test_id, t.is_builtin, v.questions "
-            "FROM test_assignment a "
-            "JOIN assessment_test t ON t.test_id = a.test_id "
-            "JOIN assessment_variant v ON v.test_id = a.test_id AND v.variant_id = a.variant_id "
-            "WHERE a.assignment_id = ? AND a.test_id = ? AND a.student_id = ? FOR UPDATE OF a"))) {
-        return rollbackWithError(database, assignmentQuery.lastError(), error);
-    }
-    assignmentQuery.addBindValue(session.assignmentId);
-    assignmentQuery.addBindValue(session.testId);
-    assignmentQuery.addBindValue(studentId);
-    if (!assignmentQuery.exec() || !assignmentQuery.next()) {
-        return rollbackWithError(database, assignmentQuery.lastError(), error);
+    if (!runRow(assignmentQuery,
+                QStringLiteral("SELECT a.test_id, t.is_builtin, v.questions "
+                               "FROM test_assignment a "
+                               "JOIN assessment_test t ON t.test_id = a.test_id "
+                               "JOIN assessment_variant v "
+                               "ON v.test_id = a.test_id AND v.variant_id = a.variant_id "
+                               "WHERE a.assignment_id = ? AND a.test_id = ? AND a.student_id = ? "
+                               "FOR UPDATE OF a"),
+                {session.assignmentId, session.testId, studentId}, error)) {
+        return cancel(database);
     }
     const bool builtIn = assignmentQuery.value(1).toBool();
-    vector<ExerciseSpec> storedQuestions;
+    std::vector<ExerciseSpec> storedQuestions;
     if (!readStoredQuestions(assignmentQuery.value(2), storedQuestions, error)) {
-        database.rollback();
-        return false;
+        return cancel(database);
     }
     assignmentQuery.finish();
     if (storedQuestions.size() != answers.size()) {
-        database.rollback();
+        cancel(database);
         error = QStringLiteral("Количество ответов не совпадает с количеством заданий.");
         return false;
     }
 
     QSqlQuery countQuery(database);
-    if (!countQuery.prepare(QStringLiteral(
-            "SELECT COUNT(*) FROM assessment_attempt WHERE assignment_id = ?"))) {
-        return rollbackWithError(database, countQuery.lastError(), error);
-    }
-    countQuery.addBindValue(session.assignmentId);
-    if (!countQuery.exec() || !countQuery.next()) {
-        return rollbackWithError(database, countQuery.lastError(), error);
+    if (!runRow(countQuery,
+                QStringLiteral("SELECT COUNT(*) FROM assessment_attempt WHERE assignment_id = ?"),
+                {session.assignmentId}, error)) {
+        return cancel(database);
     }
     const int attemptNumber = countQuery.value(0).toInt() + 1;
     countQuery.finish();
     if (!builtIn && attemptNumber > 1) {
-        database.rollback();
+        cancel(database);
         error = QStringLiteral("Назначенный тест уже сдан; повторная попытка недоступна.");
         return false;
     }
 
-    vector<bool> correctness;
+    std::vector<bool> correctness;
     correctness.reserve(storedQuestions.size());
-    vector<AssessmentQuestionResult> questionResults;
+    std::vector<AssessmentQuestionResult> questionResults;
     questionResults.reserve(storedQuestions.size());
     int score = 0;
     for (std::size_t index = 0; index < storedQuestions.size(); ++index) {
         const ExerciseSpec &question = storedQuestions[index];
         const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(question.type);
         if (!strategy) {
-            database.rollback();
+            cancel(database);
             error = QStringLiteral("Тест содержит неподдерживаемый тип задания.");
             return false;
         }
@@ -690,24 +682,20 @@ bool AssessmentRepository::submit(qint64 studentId, const TestSession &session,
         detail.statement = QString::fromUtf8(strategy->statement(question.data).c_str());
         detail.submittedAnswer = answers[index].left(500).trimmed();
         detail.correct = correct;
-        questionResults.push_back(move(detail));
+        questionResults.push_back(std::move(detail));
         if (correct) {
             ++score;
         }
     }
 
     QSqlQuery insertAttempt(database);
-    if (!insertAttempt.prepare(QStringLiteral(
-            "INSERT INTO assessment_attempt (assignment_id, attempt_number, score, question_count) "
-            "VALUES (?, ?, ?, ?) RETURNING attempt_id, submitted_at"))) {
-        return rollbackWithError(database, insertAttempt.lastError(), error);
-    }
-    insertAttempt.addBindValue(session.assignmentId);
-    insertAttempt.addBindValue(attemptNumber);
-    insertAttempt.addBindValue(score);
-    insertAttempt.addBindValue(static_cast<int>(storedQuestions.size()));
-    if (!insertAttempt.exec() || !insertAttempt.next()) {
-        return rollbackWithError(database, insertAttempt.lastError(), error);
+    if (!runRow(insertAttempt,
+                QStringLiteral("INSERT INTO assessment_attempt "
+                               "(assignment_id, attempt_number, score, question_count) "
+                               "VALUES (?, ?, ?, ?) RETURNING attempt_id, submitted_at"),
+                {session.assignmentId, attemptNumber, score,
+                 static_cast<int>(storedQuestions.size())}, error)) {
+        return cancel(database);
     }
     const qint64 attemptId = insertAttempt.value(0).toLongLong();
     const QDateTime submittedAt = insertAttempt.value(1).toDateTime();
@@ -715,20 +703,19 @@ bool AssessmentRepository::submit(qint64 studentId, const TestSession &session,
 
     for (std::size_t index = 0; index < answers.size(); ++index) {
         QSqlQuery insertAnswer(database);
-        if (!insertAnswer.prepare(QStringLiteral(
-                "INSERT INTO assessment_answer (attempt_id, question_number, submitted_answer, is_correct) "
-                "VALUES (?, ?, ?, ?)"))) {
-            return rollbackWithError(database, insertAnswer.lastError(), error);
-        }
-        insertAnswer.addBindValue(attemptId);
-        insertAnswer.addBindValue(static_cast<int>(index + 1));
-        insertAnswer.addBindValue(answers[index].left(500).trimmed());
-        insertAnswer.addBindValue(static_cast<bool>(correctness[index]));
-        if (!insertAnswer.exec()) {
-            return rollbackWithError(database, insertAnswer.lastError(), error);
+        if (!run(insertAnswer,
+                 QStringLiteral("INSERT INTO assessment_answer "
+                                "(attempt_id, question_number, submitted_answer, is_correct) "
+                                "VALUES (?, ?, ?, ?)"),
+                 {attemptId, static_cast<int>(index + 1),
+                  answers[index].left(500).trimmed(),
+                  static_cast<bool>(correctness[index])}, error)) {
+            return cancel(database);
         }
     }
-    if (!commitTransaction(database, error)) {
+    if (!database.commit()) {
+        error = Database::userMessage(database.lastError());
+        database.rollback();
         return false;
     }
     result.score = score;
@@ -736,55 +723,20 @@ bool AssessmentRepository::submit(qint64 studentId, const TestSession &session,
     result.attemptNumber = attemptNumber;
     result.variantNumber = session.variantNumber;
     result.submittedAt = submittedAt;
-    result.questions = move(questionResults);
+    result.questions = std::move(questionResults);
     return true;
 }
 
-vector<StudentAssessmentResult> AssessmentRepository::resultsForTeacher(qint64 teacherId,
-                                                                         QString &error) const
+std::vector<StudentAssessmentResult> AssessmentRepository::resultsForTeacher(qint64 teacherId,
+                                                                             QString &error) const
 {
     error.clear();
-    QSqlQuery query(Database::instance().connection());
-    if (!query.prepare(QStringLiteral(
-            "SELECT r.attempt_id, t.title, u.username, r.attempt_number, r.score, "
-            "r.question_count, r.submitted_at, v.variant_number, v.questions, "
-            "aa.question_number, aa.submitted_answer, aa.is_correct "
-            "FROM assessment_attempt r "
-            "JOIN test_assignment a ON a.assignment_id = r.assignment_id "
-            "JOIN assessment_test t ON t.test_id = a.test_id "
-            "JOIN assessment_variant v ON v.test_id = a.test_id AND v.variant_id = a.variant_id "
-            "JOIN app_user u ON u.user_id = a.student_id "
-            "JOIN assessment_answer aa ON aa.attempt_id = r.attempt_id "
-            "WHERE t.created_by = ? AND t.is_builtin = FALSE "
-            "ORDER BY r.submitted_at DESC, t.title, u.username, r.attempt_number, "
-            "aa.question_number"))) {
-        error = sqlFailure(query.lastError());
-        return {};
-    }
-    query.addBindValue(teacherId);
-    return readDetailedResults(query, error);
+    return resultsFor(true, teacherId, error);
 }
 
-vector<StudentAssessmentResult> AssessmentRepository::resultsForStudent(qint64 studentId,
-                                                                         QString &error) const
+std::vector<StudentAssessmentResult> AssessmentRepository::resultsForStudent(qint64 studentId,
+                                                                             QString &error) const
 {
     error.clear();
-    QSqlQuery query(Database::instance().connection());
-    if (!query.prepare(QStringLiteral(
-            "SELECT r.attempt_id, t.title, u.username, r.attempt_number, r.score, "
-            "r.question_count, r.submitted_at, v.variant_number, v.questions, "
-            "aa.question_number, aa.submitted_answer, aa.is_correct "
-            "FROM assessment_attempt r "
-            "JOIN test_assignment a ON a.assignment_id = r.assignment_id "
-            "JOIN assessment_test t ON t.test_id = a.test_id "
-            "JOIN assessment_variant v ON v.test_id = a.test_id AND v.variant_id = a.variant_id "
-            "JOIN app_user u ON u.user_id = a.student_id "
-            "JOIN assessment_answer aa ON aa.attempt_id = r.attempt_id "
-            "WHERE a.student_id = ? "
-            "ORDER BY r.submitted_at DESC, t.title, r.attempt_number, aa.question_number"))) {
-        error = sqlFailure(query.lastError());
-        return {};
-    }
-    query.addBindValue(studentId);
-    return readDetailedResults(query, error);
+    return resultsFor(false, studentId, error);
 }

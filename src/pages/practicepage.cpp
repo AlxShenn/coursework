@@ -17,16 +17,22 @@
 
 #include <cstddef>
 
-using namespace std;
-
 namespace {
+// Меняем objectName, чтобы QSS из theme.cpp перекрасил подсказку;
+// unpolish/polish заставляет Qt пересчитать стиль без пересоздания виджета.
 void setFeedbackStyle(QLabel *label, const QString &objectName)
 {
     label->setObjectName(objectName);
     label->style()->unpolish(label);
     label->style()->polish(label);
 }
+
+void clearFeedback(QLabel *label)
+{
+    setFeedbackStyle(label, QStringLiteral("hint"));
+    label->clear();
 }
+} // namespace
 
 PracticePage::PracticePage(QWidget *parent)
     : QWidget(parent)
@@ -35,10 +41,11 @@ PracticePage::PracticePage(QWidget *parent)
     root->setContentsMargins(16, 16, 16, 16);
     root->setSpacing(12);
 
+    // Граница C++-ядра → Qt: ExerciseRegistry отдаёт стратегии, а форма строится по их fields().
     mTypes = new QListWidget(this);
     mTypes->setObjectName(QStringLiteral("navigation"));
     mTypes->setMinimumWidth(230);
-    const vector<const ExerciseStrategy *> strategies = ExerciseRegistry::instance().strategies();
+    const std::vector<const ExerciseStrategy *> strategies = ExerciseRegistry::instance().strategies();
     for (const ExerciseStrategy *strategy : strategies) {
         mTypes->addItem(QString::fromUtf8(strategy->label().c_str()));
     }
@@ -95,7 +102,7 @@ PracticePage::PracticePage(QWidget *parent)
     content->addLayout(answerRow);
 
     mFeedback = new QLabel(this);
-    setFeedbackStyle(mFeedback, QStringLiteral("hint"));
+    clearFeedback(mFeedback);
     mFeedback->setWordWrap(true);
     content->addWidget(mFeedback);
     content->addStretch();
@@ -120,15 +127,14 @@ PracticePage::PracticePage(QWidget *parent)
 
 void PracticePage::selectStrategy(int row)
 {
-    const vector<const ExerciseStrategy *> strategies = ExerciseRegistry::instance().strategies();
+    const std::vector<const ExerciseStrategy *> strategies = ExerciseRegistry::instance().strategies();
     if (row < 0 || row >= static_cast<int>(strategies.size())) {
         mStrategy = nullptr;
         return;
     }
     mStrategy = strategies.at(static_cast<std::size_t>(row));
     mTitle->setText(QString::fromUtf8(mStrategy->label().c_str()));
-    setFeedbackStyle(mFeedback, QStringLiteral("hint"));
-    mFeedback->clear();
+    clearFeedback(mFeedback);
     mAnswer->clear();
     while (QLayoutItem *item = mFormLayout->takeAt(0)) {
         if (item->widget()) {
@@ -144,8 +150,7 @@ void PracticePage::selectStrategy(int row)
         mFields.emplace(field.key, edit);
         mFormLayout->addRow(QString::fromUtf8(field.label.c_str()), edit);
         connect(edit, &QLineEdit::textChanged, this, [this] {
-            setFeedbackStyle(mFeedback, QStringLiteral("hint"));
-            mFeedback->clear();
+            clearFeedback(mFeedback);
             updateStatement();
         });
     }
@@ -166,12 +171,11 @@ void PracticePage::generateRandomProblem()
         }
     }
     mAnswer->clear();
-    setFeedbackStyle(mFeedback, QStringLiteral("hint"));
-    mFeedback->clear();
+    clearFeedback(mFeedback);
     updateStatement();
 }
 
-bool PracticePage::readProblem(map<string, string> &values, ExerciseData &data,
+bool PracticePage::readProblem(std::map<std::string, std::string> &values, ExerciseData &data,
                                QString &error) const
 {
     values.clear();
@@ -182,7 +186,7 @@ bool PracticePage::readProblem(map<string, string> &values, ExerciseData &data,
     for (const auto &entry : mFields) {
         values[entry.first] = entry.second->text().trimmed().toStdString();
     }
-    string validationError;
+    std::string validationError;
     if (!mStrategy->buildData(values, data, validationError)) {
         error = QString::fromUtf8(validationError.c_str());
         return false;
@@ -197,7 +201,7 @@ void PracticePage::updateStatement()
         mStatement->clear();
         return;
     }
-    map<string, string> values;
+    std::map<std::string, std::string> values;
     ExerciseData data;
     QString error;
     if (!readProblem(values, data, error)) {
@@ -209,7 +213,7 @@ void PracticePage::updateStatement()
 
 void PracticePage::checkAnswer()
 {
-    map<string, string> values;
+    std::map<std::string, std::string> values;
     ExerciseData data;
     QString error;
     if (!readProblem(values, data, error)) {

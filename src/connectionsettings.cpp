@@ -8,6 +8,7 @@
 #include <QStandardPaths>
 
 namespace {
+
 QString appConfigDirectory()
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
@@ -27,12 +28,13 @@ QString environmentOrSetting(const QSettings &store, const char *environmentName
                              const QString &settingKey, const QString &defaultValue)
 {
     const QString environmentValue = qEnvironmentVariable(environmentName);
-    if (!environmentValue.isEmpty()) {
-        return environmentValue;
-    }
-    return store.value(settingKey, defaultValue).toString();
+    return environmentValue.isEmpty() ? store.value(settingKey, defaultValue).toString()
+                                      : environmentValue;
 }
 
+// Граница C++/Qt → libpq: файл .pgpass имеет формат host:port:db:user:password,
+// где ':' и '\' в полях экранируются обратным слешем. Переменная PGPASSFILE
+// указывает libpq, откуда брать пароль при подключении QPSQL.
 QByteArray escapePgPassField(const QString &field)
 {
     const QByteArray input = field.toUtf8();
@@ -55,9 +57,9 @@ bool ensurePrivateConfigDirectory(QString &error)
         return false;
     }
 #if defined(Q_OS_UNIX)
-    const auto permissions = QFileDevice::ReadOwner | QFileDevice::WriteOwner |
-                             QFileDevice::ExeOwner;
-    if (!QFile::setPermissions(directory, permissions)) {
+    if (!QFile::setPermissions(directory,
+                               QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                   QFileDevice::ExeOwner)) {
         error = QStringLiteral("Не удалось защитить каталог настроек приложения.");
         return false;
     }
@@ -67,8 +69,7 @@ bool ensurePrivateConfigDirectory(QString &error)
 
 bool writePasswordFile(const ConnectionSettings &settings, QString &error)
 {
-    if (settings.password.contains(QLatin1Char('\n')) ||
-        settings.password.contains(QLatin1Char('\r'))) {
+    if (settings.password.contains('\n') || settings.password.contains('\r')) {
         error = QStringLiteral("Пароль не должен содержать символы перевода строки.");
         return false;
     }
@@ -93,17 +94,11 @@ bool writePasswordFile(const ConnectionSettings &settings, QString &error)
     }
 #endif
 
-    QByteArray line = escapePgPassField(settings.host.trimmed());
-    line.append(':');
-    line.append(QByteArray::number(settings.port));
-    line.append(':');
-    line.append(escapePgPassField(settings.databaseName.trimmed()));
-    line.append(':');
-    line.append(escapePgPassField(settings.userName.trimmed()));
-    line.append(':');
-    line.append(escapePgPassField(settings.password));
-    line.append('\n');
-
+    QByteArray line = escapePgPassField(settings.host.trimmed()) + ':' +
+                      QByteArray::number(settings.port) + ':' +
+                      escapePgPassField(settings.databaseName.trimmed()) + ':' +
+                      escapePgPassField(settings.userName.trimmed()) + ':' +
+                      escapePgPassField(settings.password) + '\n';
     if (file.write(line) != line.size() || !file.flush()) {
         error = QStringLiteral("Не удалось записать пароль подключения: %1")
                     .arg(file.errorString());
@@ -113,8 +108,7 @@ bool writePasswordFile(const ConnectionSettings &settings, QString &error)
     }
     file.close();
 #if defined(Q_OS_UNIX)
-    if (!QFile::setPermissions(passwordFilePath(),
-                               QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
+    if (!QFile::setPermissions(passwordFilePath(), permissions)) {
         QFile::remove(passwordFilePath());
         error = QStringLiteral("Не удалось защитить файл с паролем подключения.");
         return false;
@@ -135,7 +129,13 @@ bool removePasswordFile(QString &error)
     }
     return true;
 }
+
+bool hasNewline(const QString &text)
+{
+    return text.contains('\n') || text.contains('\r');
 }
+
+} // namespace
 
 ConnectionSettings ConnectionSettingsStore::load()
 {
@@ -149,14 +149,12 @@ ConnectionSettings ConnectionSettingsStore::load()
     settings.userName = environmentOrSetting(store, "PGUSER", QStringLiteral("database/user"),
                                               QStringLiteral("cryptomath_app"));
 
-    bool portOk = false;
     const QString environmentPort = qEnvironmentVariable("PGPORT");
-    if (!environmentPort.isEmpty()) {
-        const int parsedPort = environmentPort.toInt(&portOk);
-        settings.port = portOk ? parsedPort : 5432;
-    } else {
-        settings.port = store.value(QStringLiteral("database/port"), 5432).toInt();
-    }
+    bool portOk = false;
+    const int parsedPort = environmentPort.toInt(&portOk);
+    settings.port = !environmentPort.isEmpty() && portOk
+                        ? parsedPort
+                        : store.value(QStringLiteral("database/port"), 5432).toInt();
 
     settings.password = qEnvironmentVariable("PGPASSWORD");
     settings.teacherSetupToken = teacherSetupToken();
@@ -184,9 +182,8 @@ bool ConnectionSettingsStore::save(const ConnectionSettings &settings, QString &
         error = QStringLiteral("Заполните адрес, порт, имя базы и пользователя.");
         return false;
     }
-    if (settings.host.contains(QLatin1Char('\n')) || settings.host.contains(QLatin1Char('\r')) ||
-        settings.databaseName.contains(QLatin1Char('\n')) || settings.databaseName.contains(QLatin1Char('\r')) ||
-        settings.userName.contains(QLatin1Char('\n')) || settings.userName.contains(QLatin1Char('\r'))) {
+    if (hasNewline(settings.host) || hasNewline(settings.databaseName) ||
+        hasNewline(settings.userName)) {
         error = QStringLiteral("Параметры подключения содержат недопустимые символы.");
         return false;
     }

@@ -17,8 +17,6 @@
 
 #include <cstddef>
 
-using namespace std;
-
 namespace {
 QString suggestedMarkdownFileName(const QString &title)
 {
@@ -88,24 +86,22 @@ TheoryPage::TheoryPage(User user, QWidget *parent)
 
 void TheoryPage::refresh()
 {
-    QString error;
-    if (!mRepository.ensureBuiltInLessons(error)) {
+    const auto failRefresh = [this](const QString &message) {
         mFeedback->setObjectName(QStringLiteral("errorLabel"));
-        mFeedback->setText(QStringLiteral("Не удалось подготовить лекции: %1").arg(error));
+        mFeedback->setText(message);
         mTopics->clear();
         mLessons.clear();
         mBrowser->clear();
         mExportButton->setEnabled(false);
+    };
+    QString error;
+    if (!mRepository.ensureBuiltInLessons(error)) {
+        failRefresh(QStringLiteral("Не удалось подготовить лекции: %1").arg(error));
         return;
     }
     mLessons = mRepository.list(error);
     if (!error.isEmpty()) {
-        mFeedback->setObjectName(QStringLiteral("errorLabel"));
-        mFeedback->setText(QStringLiteral("Не удалось загрузить лекции: %1").arg(error));
-        mTopics->clear();
-        mLessons.clear();
-        mBrowser->clear();
-        mExportButton->setEnabled(false);
+        failRefresh(QStringLiteral("Не удалось загрузить лекции: %1").arg(error));
         return;
     }
     mFeedback->setObjectName(QStringLiteral("hint"));

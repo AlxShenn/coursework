@@ -8,12 +8,11 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDialog>
+#include <QObject>
 
-using namespace std;
-
-namespace {
+// Зарезервированный код выхода для «выйти из профиля и показать окно входа снова»:
+// обычный выход из Qt имеет код 0, поэтому цикл ниже отличает эти два случая.
 constexpr int logoutRequestedExitCode = 74;
-}
 
 int main(int argc, char *argv[])
 {
@@ -47,9 +46,8 @@ int main(int argc, char *argv[])
         }
 
         MainWindow window(login.authenticatedUser());
-        QObject::connect(&window, &MainWindow::logoutRequested, &application, [&application] {
-            application.exit(logoutRequestedExitCode);
-        });
+        QObject::connect(&window, &MainWindow::logoutRequested, &application,
+                         [&application] { application.exit(logoutRequestedExitCode); });
         window.show();
 
         const int result = application.exec();

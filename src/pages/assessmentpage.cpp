@@ -26,9 +26,8 @@
 #include <cstddef>
 #include <utility>
 
-using namespace std;
-
 namespace {
+
 class TestRunDialog final : public QDialog {
 public:
     explicit TestRunDialog(const TestSession &session, QWidget *parent = nullptr)
@@ -77,9 +76,9 @@ public:
         root->addWidget(buttons);
     }
 
-    vector<QString> answers() const
+    std::vector<QString> answers() const
     {
-        vector<QString> result;
+        std::vector<QString> result;
         result.reserve(mAnswers.size());
         for (const QLineEdit *edit : mAnswers) {
             result.push_back(edit->text().trimmed());
@@ -88,30 +87,34 @@ public:
     }
 
 private:
-    vector<QLineEdit *> mAnswers;
+    std::vector<QLineEdit *> mAnswers;
 };
 
-QTableWidget *makeResultsTable(QWidget *parent, bool teacher)
+void setupTable(QTableWidget *table, const QStringList &headers, bool stretchSecondColumn = false)
 {
-    auto *table = new QTableWidget(parent);
-    table->setColumnCount(6);
-    table->setHorizontalHeaderLabels(teacher
-        ? QStringList{QStringLiteral("№"), QStringLiteral("Тест"), QStringLiteral("Студент"),
-                      QStringLiteral("Баллы"), QStringLiteral("Вариант"), QStringLiteral("Дата сдачи")}
-        : QStringList{QStringLiteral("№"), QStringLiteral("Тест"), QStringLiteral("Баллы"),
-                      QStringLiteral("Вариант"), QStringLiteral("Попытка"), QStringLiteral("Дата сдачи")});
+    table->setColumnCount(headers.size());
+    table->setHorizontalHeaderLabels(headers);
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->setAlternatingRowColors(true);
     table->verticalHeader()->setVisible(false);
-    table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    table->horizontalHeader()->setSectionResizeMode(2,
-        teacher ? QHeaderView::Stretch : QHeaderView::ResizeToContents);
-    table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-    table->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
-    table->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+    for (int column = 0; column < headers.size(); ++column) {
+        table->horizontalHeader()->setSectionResizeMode(
+            column, column == 1 || (stretchSecondColumn && column == 2)
+                        ? QHeaderView::Stretch : QHeaderView::ResizeToContents);
+    }
+}
+
+QTableWidget *makeResultsTable(QWidget *parent, bool teacher)
+{
+    auto *table = new QTableWidget(parent);
+    setupTable(table, teacher
+        ? QStringList{QStringLiteral("№"), QStringLiteral("Тест"), QStringLiteral("Студент"),
+                      QStringLiteral("Баллы"), QStringLiteral("Вариант"), QStringLiteral("Дата сдачи")}
+        : QStringList{QStringLiteral("№"), QStringLiteral("Тест"), QStringLiteral("Баллы"),
+                      QStringLiteral("Вариант"), QStringLiteral("Попытка"), QStringLiteral("Дата сдачи")},
+        teacher);
     return table;
 }
 
@@ -140,21 +143,15 @@ void showDetailedResult(QWidget *parent, const StudentAssessmentResult &result,
     layout->addWidget(summary);
 
     auto *table = new QTableWidget(&dialog);
-    table->setColumnCount(4);
-    table->setHorizontalHeaderLabels({QStringLiteral("№"), QStringLiteral("Задание"),
+    setupTable(table, {QStringLiteral("№"), QStringLiteral("Задание"),
         showStudentName ? QStringLiteral("Ответ студента") : QStringLiteral("Ваш ответ"),
         QStringLiteral("Проверка")});
-    table->setRowCount(static_cast<int>(result.questions.size()));
-    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setSelectionMode(QAbstractItemView::NoSelection);
     table->setWordWrap(true);
-    table->verticalHeader()->setVisible(false);
-    table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    table->setRowCount(static_cast<int>(result.questions.size()));
     for (int row = 0; row < static_cast<int>(result.questions.size()); ++row) {
-        const AssessmentQuestionResult &question = result.questions.at(static_cast<std::size_t>(row));
+        const AssessmentQuestionResult &question =
+            result.questions.at(static_cast<std::size_t>(row));
         table->setItem(row, 0, new QTableWidgetItem(QString::number(question.number)));
         table->setItem(row, 1, new QTableWidgetItem(question.statement));
         table->setItem(row, 2, new QTableWidgetItem(
@@ -180,10 +177,11 @@ void showDetailedResult(QWidget *parent, const StudentAssessmentResult &result,
     layout->addWidget(buttons);
     dialog.exec();
 }
-}
+
+} // namespace
 
 AssessmentPage::AssessmentPage(User user, QWidget *parent)
-    : QWidget(parent), mUser(::move(user))
+    : QWidget(parent), mUser(std::move(user))
 {
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(16, 16, 16, 16);
@@ -195,19 +193,8 @@ AssessmentPage::AssessmentPage(User user, QWidget *parent)
     root->addWidget(heading);
 
     mTable = new QTableWidget(this);
-    mTable->setColumnCount(5);
-    mTable->setHorizontalHeaderLabels({QStringLiteral("№ п/п"), QStringLiteral("Название"),
+    setupTable(mTable, {QStringLiteral("№ п/п"), QStringLiteral("Название"),
         QStringLiteral("Дата создания"), QStringLiteral("Вариантов"), QStringLiteral("Состояние")});
-    mTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    mTable->setSelectionMode(QAbstractItemView::SingleSelection);
-    mTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    mTable->setAlternatingRowColors(true);
-    mTable->verticalHeader()->setVisible(false);
-    mTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    mTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    mTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    mTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-    mTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
     root->addWidget(mTable, 1);
 
     mFeedback = new QLabel(this);
@@ -227,7 +214,6 @@ AssessmentPage::AssessmentPage(User user, QWidget *parent)
                                      : QStringLiteral("Мои результаты"));
     mStartButton->setVisible(!teacher);
     createButton->setVisible(teacher);
-    mResultsButton->setVisible(true);
     actions->addWidget(mStartButton);
     actions->addWidget(createButton);
     actions->addWidget(mResultsButton);
@@ -272,6 +258,7 @@ void AssessmentPage::refresh()
     mTable->setRowCount(static_cast<int>(mTests.size()));
     for (int row = 0; row < static_cast<int>(mTests.size()); ++row) {
         const AssessmentSummary &test = mTests.at(static_cast<std::size_t>(row));
+        // Идентификатор теста прячем в Qt::UserRole первой ячейки, чтобы не показывать его колонкой.
         auto *numberItem = new QTableWidgetItem(QString::number(row + 1));
         numberItem->setData(Qt::UserRole, test.id);
         numberItem->setTextAlignment(Qt::AlignCenter);
@@ -322,7 +309,7 @@ void AssessmentPage::showResults()
 {
     const bool teacher = mUser.role == UserRole::Teacher;
     QString error;
-    const vector<StudentAssessmentResult> results = teacher
+    const std::vector<StudentAssessmentResult> results = teacher
         ? mRepository.resultsForTeacher(mUser.id, error)
         : mRepository.resultsForStudent(mUser.id, error);
     if (!error.isEmpty()) {
@@ -346,7 +333,8 @@ void AssessmentPage::showResults()
     auto *table = makeResultsTable(&dialog, teacher);
     table->setRowCount(static_cast<int>(results.size()));
     for (int row = 0; row < static_cast<int>(results.size()); ++row) {
-        const StudentAssessmentResult &result = results.at(static_cast<std::size_t>(row));
+        const StudentAssessmentResult &result =
+            results.at(static_cast<std::size_t>(row));
         table->setItem(row, 0, new QTableWidgetItem(QString::number(row + 1)));
         table->setItem(row, 1, new QTableWidgetItem(result.testTitle));
         if (teacher) {
