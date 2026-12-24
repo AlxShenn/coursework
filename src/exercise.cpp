@@ -2,8 +2,8 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cctype>
+#include <exception>
 #include <cstddef>
 #include <cstdint>
 #include <random>
@@ -14,25 +14,52 @@ using namespace std;
 
 namespace {
 
+// Убираем пробелы по краям текстового поля ввода.
+// Пишем подробно: так сразу видно, где обрезается начало, а где конец.
 string trim(const string &text)
 {
-    const auto first = text.find_first_not_of(" \t\n\r");
-    if (first == string::npos) {
-        return {};
+    size_t begin = 0;
+    while (begin < text.size() && isspace(static_cast<unsigned char>(text[begin]))) {
+        ++begin;
     }
-    const auto last = text.find_last_not_of(" \t\n\r");
-    return text.substr(first, last - first + 1);
+
+    size_t end = text.size();
+    while (end > begin && isspace(static_cast<unsigned char>(text[end - 1]))) {
+        --end;
+    }
+
+    return text.substr(begin, end - begin);
 }
 
+// Разбираем целое число без ведущих пробелов и знака «+».
+// Сначала сами проверяем вид строки, потом stoll преобразует её в число
+// и сообщит об ошибке, если число не помещается в int64_t.
 bool parseInteger(const string &text, int64_t &value)
 {
     if (text.empty()) {
         return false;
     }
-    const char *first = text.data();
-    const char *last = first + text.size();
-    const auto parsed = from_chars(first, last, value);
-    return parsed.ec == errc{} && parsed.ptr == last;
+
+    size_t start = 0;
+    if (text[start] == '-') {
+        start = 1;
+    }
+    if (start == text.size()) {
+        return false;
+    }
+
+    for (size_t i = start; i < text.size(); ++i) {
+        if (text[i] < '0' || text[i] > '9') {
+            return false;
+        }
+    }
+
+    try {
+        value = stoll(text);
+    } catch (const exception &) {
+        return false;
+    }
+    return true;
 }
 
 bool readInteger(const ExerciseData &data, const string &key, int64_t &value)
@@ -169,7 +196,10 @@ public:
             const int modulus = randomBetween(generator, minimumModuli[index], maximumModuli[index]);
             int value = randomBetween(generator, 1, modulus - 1);
             while (CryptoMath::gcd(value, modulus) != 1) {
-                value = value == modulus - 1 ? 1 : value + 1;
+                ++value;
+                if (value == modulus) {
+                    value = 1;
+                }
             }
             data = {{"a", to_string(value)}, {"n", to_string(modulus)}};
             break;
@@ -192,7 +222,12 @@ public:
                 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41,
                 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97
             };
-            const int candidateCount = level == 2 ? 8 : (level == 4 ? 12 : 25);
+            int candidateCount = 25;
+            if (level == 2) {
+                candidateCount = 8;
+            } else if (level == 4) {
+                candidateCount = 12;
+            }
             vector<int> candidates(primes.begin(), primes.begin() + candidateCount);
             shuffle(candidates.begin(), candidates.end(), generator);
             int64_t n = candidates.front();
@@ -279,16 +314,23 @@ bool evaluateContinuedFraction(const vector<int64_t> &coefficients,
 
 bool parseRational(const string &text, int64_t &numerator, int64_t &denominator)
 {
-    const size_t slash = text.find('/');
+    size_t slash = text.find('/');
     if (slash == string::npos) {
+        // Ввели одно целое число, значит знаменатель равен единице.
         denominator = 1;
         if (!parseInteger(text, numerator)) {
             return false;
         }
-    } else if (text.find('/', slash + 1) != string::npos ||
-               !parseInteger(text.substr(0, slash), numerator) ||
-               !parseInteger(text.substr(slash + 1), denominator) || denominator == 0) {
-        return false;
+    } else {
+        string numeratorText = text.substr(0, slash);
+        string denominatorText = text.substr(slash + 1);
+        if (denominatorText.find('/') != string::npos) {
+            return false;
+        }
+        if (!parseInteger(numeratorText, numerator) ||
+            !parseInteger(denominatorText, denominator) || denominator == 0) {
+            return false;
+        }
     }
     if (numerator < -2'000'000'000 || numerator > 2'000'000'000 ||
         denominator < -2'000'000'000 || denominator > 2'000'000'000) {
@@ -298,7 +340,11 @@ bool parseRational(const string &text, int64_t &numerator, int64_t &denominator)
         numerator = -numerator;
         denominator = -denominator;
     }
-    const int64_t divisor = CryptoMath::gcd(numerator < 0 ? -numerator : numerator, denominator);
+    int64_t absoluteNumerator = numerator;
+    if (absoluteNumerator < 0) {
+        absoluteNumerator = -absoluteNumerator;
+    }
+    const int64_t divisor = CryptoMath::gcd(absoluteNumerator, denominator);
     if (divisor > 0) {
         numerator /= divisor;
         denominator /= divisor;
@@ -356,7 +402,10 @@ public:
         }
         string result = "Вычислите [" + to_string(coefficients.front()) + "; ";
         for (size_t index = 1; index < coefficients.size(); ++index) {
-            result += (index > 1 ? ", " : "") + to_string(coefficients[index]);
+            if (index > 1) {
+                result += ", ";
+            }
+            result += to_string(coefficients[index]);
         }
         return result + "] и запишите несократимую дробь p/q.";
     }
@@ -435,7 +484,10 @@ bool ExerciseRegistry::registerStrategy(unique_ptr<ExerciseStrategy> strategy)
 const ExerciseStrategy *ExerciseRegistry::find(const string &id) const
 {
     const auto found = mStrategies.find(id);
-    return found == mStrategies.end() ? nullptr : found->second.get();
+    if (found == mStrategies.end()) {
+        return nullptr;
+    }
+    return found->second.get();
 }
 
 vector<const ExerciseStrategy *> ExerciseRegistry::strategies() const

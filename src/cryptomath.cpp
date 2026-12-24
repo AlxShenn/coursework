@@ -21,7 +21,12 @@ const map<Algorithm, AlgorithmInfo> algorithms = {
 // Складываем по модулю вычитанием, чтобы промежуточная сумма не переполнила int64_t.
 int64_t addModulo(int64_t a, int64_t b, int64_t modulus)
 {
-    return (a >= modulus - b) ? a - (modulus - b) : a + b;
+    // Если сумма перевалит за modulus, вычитаем modulus через разность,
+    // чтобы не вычислять a + b, которая может переполнить int64_t.
+    if (a >= modulus - b) {
+        return a - (modulus - b);
+    }
+    return a + b;
 }
 
 // Умножение «русским крестьянином»: лежащие в основе modulus <= 1e9,
@@ -32,10 +37,10 @@ int64_t multiplyModulo(int64_t a, int64_t b, int64_t modulus)
     int64_t result = 0;
     a %= modulus;
     while (b > 0) {
-        if ((b & 1) != 0) {
+        if (b % 2 == 1) {
             result = addModulo(result, a, modulus);
         }
-        b >>= 1;
+        b /= 2;
         if (b > 0) {
             a = addModulo(a, a, modulus);
         }
@@ -45,8 +50,11 @@ int64_t multiplyModulo(int64_t a, int64_t b, int64_t modulus)
 
 int64_t normalizeModulo(int64_t value, int64_t modulus)
 {
-    const int64_t remainder = value % modulus;
-    return remainder < 0 ? remainder + modulus : remainder;
+    int64_t remainder = value % modulus;
+    if (remainder < 0) {
+        remainder += modulus;
+    }
+    return remainder;
 }
 
 string divisionLine(int64_t a, int64_t b, int64_t q, int64_t r)
@@ -65,13 +73,19 @@ const map<Algorithm, AlgorithmInfo> &algorithmCatalog()
 string algorithmKey(Algorithm algorithm)
 {
     const auto it = algorithms.find(algorithm);
-    return it == algorithms.end() ? string{} : it->second.key;
+    if (it == algorithms.end()) {
+        return string{};
+    }
+    return it->second.key;
 }
 
 string algorithmLabel(Algorithm algorithm)
 {
     const auto it = algorithms.find(algorithm);
-    return it == algorithms.end() ? string{} : it->second.label;
+    if (it == algorithms.end()) {
+        return string{};
+    }
+    return it->second.label;
 }
 
 bool algorithmFromKey(const string &key, Algorithm &algorithm)
@@ -228,12 +242,12 @@ bool solve(const Input &input, Solution &solution, string &error)
                     to_string(exponent) + ", основание = " +
                     to_string(base) + ", накопленный результат = " +
                     to_string(result) + ".");
-            if ((exponent & 1) != 0) {
+            if (exponent % 2 == 1) {
                 result = multiplyModulo(result, base, input.n);
                 addStep("  Бит равен 1: результат = " + to_string(result) +
                         " (mod " + to_string(input.n) + ").");
             }
-            exponent >>= 1;
+            exponent /= 2;
             if (exponent > 0) {
                 base = multiplyModulo(base, base, input.n);
                 addStep("  Квадрат основания = " + to_string(base) +

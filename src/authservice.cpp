@@ -42,9 +42,9 @@ QByteArray derivePassword(const QString &password, const QByteArray &salt, int i
     for (int iteration = 1; iteration < iterations; ++iteration) {
         u = hmacSha256(key, u);
         for (int byte = 0; byte < result.size(); ++byte) {
-            result[byte] = static_cast<char>(
-                static_cast<unsigned char>(result.at(byte)) ^
-                static_cast<unsigned char>(u.at(byte)));
+            unsigned char resultByte = static_cast<unsigned char>(result.at(byte));
+            unsigned char uByte = static_cast<unsigned char>(u.at(byte));
+            result[byte] = static_cast<char>(resultByte ^ uByte);
         }
     }
     return result.left(hashLength);
@@ -54,10 +54,13 @@ QByteArray makeSalt()
 {
     QByteArray salt;
     salt.reserve(saltLength);
-    for (int offset = 0; offset < saltLength; offset += 4) {
-        const quint32 randomWord = QRandomGenerator::system()->generate();
+    while (salt.size() < saltLength) {
+        quint32 randomWord = QRandomGenerator::system()->generate();
+        // Из одного 32-битного слова берём четыре байта по очереди.
         for (int byte = 0; byte < 4; ++byte) {
-            salt.append(static_cast<char>((randomWord >> (byte * 8)) & 0xffu));
+            int oneByte = randomWord % 256;
+            salt.append(static_cast<char>(oneByte));
+            randomWord = randomWord / 256;
         }
     }
     return salt;
@@ -72,8 +75,9 @@ bool constantTimeEqual(const QByteArray &left, const QByteArray &right)
     }
     unsigned char difference = 0;
     for (int i = 0; i < left.size(); ++i) {
-        difference |= static_cast<unsigned char>(left.at(i)) ^
-                      static_cast<unsigned char>(right.at(i));
+        unsigned char leftByte = static_cast<unsigned char>(left.at(i));
+        unsigned char rightByte = static_cast<unsigned char>(right.at(i));
+        difference = difference | (leftByte ^ rightByte);
     }
     return difference == 0;
 }

@@ -160,10 +160,12 @@ bool validateDefinition(const AssessmentDefinition &definition, QString &error)
             const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(question.type);
             string validationError;
             if (!strategy || !strategy->validateData(question.data, validationError)) {
-                error = strategy
-                    ? QString("Некорректное условие: %1")
-                          .arg(QString::fromUtf8(validationError.c_str()))
-                    : QString("Неизвестный тип задания в тесте.");
+                if (strategy) {
+                    error = QString("Некорректное условие: %1")
+                                .arg(QString::fromUtf8(validationError.c_str()));
+                } else {
+                    error = QString("Неизвестный тип задания в тесте.");
+                }
                 return false;
             }
         }
@@ -179,15 +181,20 @@ bool insertDefinition(QSqlDatabase &database, const AssessmentDefinition &defini
     // Встроенные тесты обновляются по builtin_key (ON CONFLICT DO NOTHING),
     // поэтому повторный запуск не создаёт дубликатов.
     const bool builtIn = !builtInKey.isEmpty();
-    const QString testSql = builtIn
-        ? QString("INSERT INTO assessment_test (title, created_at, is_builtin, builtin_key, is_published) "
-                         "VALUES (?, CURRENT_TIMESTAMP, TRUE, ?, TRUE) "
-                         "ON CONFLICT (builtin_key) DO NOTHING RETURNING test_id")
-        : QString("INSERT INTO assessment_test (title, created_by, is_builtin, is_published) "
-                         "VALUES (?, ?, FALSE, ?) RETURNING test_id");
-    const QVariantList testBinds = builtIn
-        ? QVariantList{definition.title.trimmed(), builtInKey}
-        : QVariantList{definition.title.trimmed(), teacherId, publish};
+    QString testSql;
+    QVariantList testBinds;
+    if (builtIn) {
+        testSql = QString(
+            "INSERT INTO assessment_test (title, created_at, is_builtin, builtin_key, is_published) "
+            "VALUES (?, CURRENT_TIMESTAMP, TRUE, ?, TRUE) "
+            "ON CONFLICT (builtin_key) DO NOTHING RETURNING test_id");
+        testBinds = {definition.title.trimmed(), builtInKey};
+    } else {
+        testSql = QString(
+            "INSERT INTO assessment_test (title, created_by, is_builtin, is_published) "
+            "VALUES (?, ?, FALSE, ?) RETURNING test_id");
+        testBinds = {definition.title.trimmed(), teacherId, publish};
+    }
 
     QSqlQuery testQuery(database);
     if (!run(testQuery, testSql, testBinds, error)) {
@@ -293,16 +300,21 @@ vector<AssessmentSummary> listTests(bool teacher, qint64 userId, QString &error)
 {
     // Один общий SELECT: у преподавателя считаются все сдачи его тестов,
     // у студента — только его собственные попытки.
-    const QString attemptsSql = teacher
-        ? QString("(SELECT COUNT(*) FROM assessment_attempt r "
-                         "JOIN test_assignment a ON a.assignment_id = r.assignment_id "
-                         "WHERE a.test_id = t.test_id)")
-        : QString("(SELECT COUNT(*) FROM test_assignment a "
-                         "JOIN assessment_attempt r ON r.assignment_id = a.assignment_id "
-                         "WHERE a.test_id = t.test_id AND a.student_id = ?)");
-    const QString whereSql = teacher
-        ? QString("t.created_by = ? AND t.is_builtin = FALSE")
-        : QString("t.is_builtin = TRUE OR t.is_published = TRUE");
+    QString attemptsSql;
+    QString whereSql;
+    if (teacher) {
+        attemptsSql = QString(
+            "(SELECT COUNT(*) FROM assessment_attempt r "
+            "JOIN test_assignment a ON a.assignment_id = r.assignment_id "
+            "WHERE a.test_id = t.test_id)");
+        whereSql = QString("t.created_by = ? AND t.is_builtin = FALSE");
+    } else {
+        attemptsSql = QString(
+            "(SELECT COUNT(*) FROM test_assignment a "
+            "JOIN assessment_attempt r ON r.assignment_id = a.assignment_id "
+            "WHERE a.test_id = t.test_id AND a.student_id = ?)");
+        whereSql = QString("t.is_builtin = TRUE OR t.is_published = TRUE");
+    }
     const QString sql = QString(
         "SELECT t.test_id, t.title, t.created_at, t.is_builtin, "
         "(SELECT COUNT(*) FROM assessment_variant v WHERE v.test_id = t.test_id), ") +
@@ -329,7 +341,7 @@ vector<AssessmentSummary> listTests(bool teacher, qint64 userId, QString &error)
 
 vector<StudentAssessmentResult> resultsFor(bool teacher, qint64 userId, QString &error)
 {
-    const QString sql = QString(
+    QString sql = QString(
         "SELECT r.attempt_id, t.title, u.username, r.attempt_number, r.score, "
         "r.question_count, r.submitted_at, v.variant_number, v.questions, "
         "aa.question_number, aa.submitted_answer, aa.is_correct "
@@ -338,14 +350,16 @@ vector<StudentAssessmentResult> resultsFor(bool teacher, qint64 userId, QString 
         "JOIN assessment_test t ON t.test_id = a.test_id "
         "JOIN assessment_variant v ON v.test_id = a.test_id AND v.variant_id = a.variant_id "
         "JOIN app_user u ON u.user_id = a.student_id "
-        "JOIN assessment_answer aa ON aa.attempt_id = r.attempt_id ") +
-        (teacher
-             ? QString("WHERE t.created_by = ? AND t.is_builtin = FALSE "
-                              "ORDER BY r.submitted_at DESC, t.title, u.username, "
-                              "r.attempt_number, aa.question_number")
-             : QString("WHERE a.student_id = ? "
-                              "ORDER BY r.submitted_at DESC, t.title, "
-                              "r.attempt_number, aa.question_number"));
+        "JOIN assessment_answer aa ON aa.attempt_id = r.attempt_id ");
+    if (teacher) {
+        sql += QString("WHERE t.created_by = ? AND t.is_builtin = FALSE "
+                       "ORDER BY r.submitted_at DESC, t.title, u.username, "
+                       "r.attempt_number, aa.question_number");
+    } else {
+        sql += QString("WHERE a.student_id = ? "
+                       "ORDER BY r.submitted_at DESC, t.title, "
+                       "r.attempt_number, aa.question_number");
+    }
 
     QSqlQuery query(Database::instance().connection());
     if (!run(query, sql, {userId}, error)) {

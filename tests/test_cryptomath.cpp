@@ -2,7 +2,7 @@
 #include "exercise.h"
 #include "variantselector.h"
 
-#include <charconv>
+#include <exception>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -37,18 +37,23 @@ void check(const CryptoMath::Input &input, int64_t expected)
 
 int64_t parseInt64(const string &text)
 {
+    // Коэффициенты в тестовых строках разделены запятыми и могут иметь пробелы по краям.
+    size_t begin = 0;
+    while (begin < text.size() && isspace(static_cast<unsigned char>(text[begin]))) {
+        ++begin;
+    }
+    size_t end = text.size();
+    while (end > begin && isspace(static_cast<unsigned char>(text[end - 1]))) {
+        --end;
+    }
+    string clean = text.substr(begin, end - begin);
+
     int64_t value = 0;
-    const char *first = text.data();
-    const char *last = first + text.size();
-    while (first != last && isspace(static_cast<unsigned char>(*first))) {
-        ++first;
+    try {
+        value = stoll(clean);
+    } catch (const exception &) {
+        require(false, "коэффициент цепной дроби разбирается как int64_t");
     }
-    while (first != last && isspace(static_cast<unsigned char>(last[-1]))) {
-        --last;
-    }
-    const auto result = from_chars(first, last, value);
-    require(result.ec == errc{} && result.ptr == last,
-            "коэффициент цепной дроби разбирается как int64_t");
     return value;
 }
 

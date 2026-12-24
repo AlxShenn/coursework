@@ -215,11 +215,21 @@ void AuthDialog::updateMode()
     mSubmitButton->setText(QString::fromUtf8(text.submit));
     mStudentModeButton->setVisible(!teacherMode);
     mStudentModeButton->setText(QString::fromUtf8(text.studentToggle));
-    mTeacherModeButton->setText(teacherMode
-        ? (mFirstRun ? QString("Назад к регистрации студента")
-                      : QString("Назад ко входу студента"))
-        : (mTeacherExists ? QString("Войти как преподаватель")
-                           : QString("Создать аккаунт преподавателя")));
+    QString teacherButtonText;
+    if (teacherMode) {
+        if (mFirstRun) {
+            teacherButtonText = QString("Назад к регистрации студента");
+        } else {
+            teacherButtonText = QString("Назад ко входу студента");
+        }
+    } else {
+        if (mTeacherExists) {
+            teacherButtonText = QString("Войти как преподаватель");
+        } else {
+            teacherButtonText = QString("Создать аккаунт преподавателя");
+        }
+    }
+    mTeacherModeButton->setText(teacherButtonText);
     mHint->setText(QString::fromUtf8(text.hint));
 }
 
