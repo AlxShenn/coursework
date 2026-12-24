@@ -198,7 +198,7 @@ void showDetailedResult(QWidget *parent, const StudentAssessmentResult &result,
 } // namespace
 
 AssessmentPage::AssessmentPage(User user, QWidget *parent)
-    : QWidget(parent), mUser(move(user))
+    : QWidget(parent), mUser(std::move(user))
 {
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(16, 16, 16, 16);

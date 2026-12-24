@@ -124,7 +124,7 @@ vector<LessonRecord> LessonRepository::list(QString &error) const
         LessonRecord lesson;
         lesson.title = query.value(0).toString();
         lesson.markdown = query.value(1).toString();
-        result.push_back(move(lesson));
+        result.push_back(std::move(lesson));
     }
     return result;
 }
