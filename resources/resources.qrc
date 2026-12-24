@@ -1,0 +1,9 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="lectures/algebra.md">lectures/algebra.md</file>
+        <file alias="lectures/modular_arithmetic.md">lectures/modular_arithmetic.md</file>
+        <file alias="lectures/primes_euler.md">lectures/primes_euler.md</file>
+        <file alias="lectures/euclid_inverse.md">lectures/euclid_inverse.md</file>
+        <file alias="lectures/cpp_examples.md">lectures/cpp_examples.md</file>
+    </qresource>
+</RCC>

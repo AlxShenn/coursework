@@ -1,0 +1,30 @@
+#pragma once
+
+#include "connectionsettings.h"
+
+#include <QSqlDatabase>
+#include <QString>
+
+class QSqlError;
+
+class Database final {
+public:
+    static Database &instance();
+
+    bool open(const ConnectionSettings &settings, QString &error);
+    bool checkSchema(QString &error) const;
+    void close();
+    bool isOpen() const;
+    QSqlDatabase connection() const;
+
+    static QString userMessage(const QSqlError &error);
+
+private:
+    Database() = default;
+    ~Database();
+    Database(const Database &) = delete;
+    Database &operator=(const Database &) = delete;
+
+    QSqlDatabase mConnection;
+    QString mConnectionName;
+};
