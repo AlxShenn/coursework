@@ -125,7 +125,7 @@ bool questionsFromJson(const QJsonArray &array, vector<ExerciseSpec> &questions,
                         .arg(QString::fromUtf8(validationError.c_str()));
             return false;
         }
-        questions.push_back(move(question));
+        questions.push_back(std::move(question));
     }
     return true;
 }
@@ -270,8 +270,8 @@ vector<StudentAssessmentResult> readDetailedResults(QSqlQuery &query, QString &e
                 return {};
             }
             resultIndexes.emplace(attemptId, result.size());
-            questionsByAttempt.emplace(attemptId, move(questions));
-            result.push_back(move(attempt));
+            questionsByAttempt.emplace(attemptId, std::move(questions));
+            result.push_back(std::move(attempt));
             resultIndex = resultIndexes.find(attemptId);
         }
 
@@ -293,7 +293,7 @@ vector<StudentAssessmentResult> readDetailedResults(QSqlQuery &query, QString &e
         detail.statement = QString::fromUtf8(strategy->statement(question.data).c_str());
         detail.submittedAnswer = query.value(10).toString();
         detail.correct = query.value(11).toBool();
-        result.at(resultIndex->second).questions.push_back(move(detail));
+        result.at(resultIndex->second).questions.push_back(std::move(detail));
     }
     return result;
 }
@@ -336,7 +336,7 @@ vector<AssessmentSummary> listTests(bool teacher, qint64 userId, QString &error)
         summary.builtIn = query.value(3).toBool();
         summary.variantCount = query.value(4).toInt();
         summary.attempts = query.value(5).toInt();
-        result.push_back(move(summary));
+        result.push_back(std::move(summary));
     }
     return result;
 }
@@ -413,13 +413,13 @@ bool AssessmentRepository::ensureBuiltInTests(QString &error) const
                                  QString::fromUtf8(validationError.c_str()));
                 return false;
             }
-            variant.questions.push_back(move(spec));
+            variant.questions.push_back(std::move(spec));
         }
-        definition.variants.push_back(move(variant));
+        definition.variants.push_back(std::move(variant));
         if (!validateDefinition(definition, error)) {
             return false;
         }
-        pending.push_back(move(definition));
+        pending.push_back(std::move(definition));
         pendingKeys.push_back(QString("self-check-%1")
                                   .arg(testNumber, 2, 10, QLatin1Char('0')));
     }
@@ -632,7 +632,7 @@ bool AssessmentRepository::start(qint64 studentId, qint64 testId,
     session.builtIn = builtIn;
     session.attemptNumber = attemptCount + 1;
     session.variantNumber = variantNumber;
-    session.questions = move(questions);
+    session.questions = std::move(questions);
     return true;
 }
 
@@ -714,7 +714,7 @@ bool AssessmentRepository::submit(qint64 studentId, const TestSession &session,
         detail.statement = QString::fromUtf8(strategy->statement(question.data).c_str());
         detail.submittedAnswer = answers[index].left(500).trimmed();
         detail.correct = correct;
-        questionResults.push_back(move(detail));
+        questionResults.push_back(std::move(detail));
         if (correct) {
             ++score;
         }
@@ -756,7 +756,7 @@ bool AssessmentRepository::submit(qint64 studentId, const TestSession &session,
     result.attemptNumber = attemptNumber;
     result.variantNumber = session.variantNumber;
     result.submittedAt = submittedAt;
-    result.questions = move(questionResults);
+    result.questions = std::move(questionResults);
     return true;
 }
 

@@ -477,7 +477,7 @@ bool ExerciseRegistry::registerStrategy(unique_ptr<ExerciseStrategy> strategy)
         return false;
     }
     const string key = strategy->id();
-    mStrategies.emplace(key, move(strategy));
+    mStrategies.emplace(key, std::move(strategy));
     return true;
 }
 
