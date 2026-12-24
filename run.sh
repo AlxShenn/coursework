@@ -1,4 +1,6 @@
 #!/bin/sh
+# Граница sh → YAML → SQL: скрипт читает .env и запускает docker compose
+# (docker-compose.yml), который монтирует database/schema.sql и init-db.sh в контейнер.
 set -eu
 
 rootDir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

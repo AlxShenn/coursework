@@ -29,6 +29,7 @@ private:
     void openConnectionSettings();
     void refreshDatabaseState();
     void showError(const QString &text);
+    void setInputsEnabled(bool enabled);
 
     AuthService mAuthService;
     User mUser;

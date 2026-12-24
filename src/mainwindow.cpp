@@ -19,10 +19,8 @@
 
 #include <utility>
 
-using namespace std;
-
 MainWindow::MainWindow(User user, QWidget *parent)
-    : QMainWindow(parent), mUser(::move(user))
+    : QMainWindow(parent), mUser(std::move(user))
 {
     const QString role = mUser.role == UserRole::Teacher
         ? QStringLiteral("преподаватель") : QStringLiteral("студент");

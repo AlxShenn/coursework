@@ -5,6 +5,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
+# AUTORCC превращает XML из resources/resources.qrc (пять Markdown-лекций)
+# в вшитые в исполняемый файл ресурсы, которые C++ открывает как ":/lectures/...".
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC OFF)
 
@@ -69,12 +71,6 @@ target_link_libraries(CryptoMathEducator PRIVATE
 )
 
 install(TARGETS CryptoMathEducator RUNTIME DESTINATION bin)
-install(FILES packaging/linux/cryptomath-educator.desktop
-        DESTINATION share/applications)
-install(FILES packaging/linux/cryptomath-educator.png
-        DESTINATION share/icons/hicolor/256x256/apps)
-install(FILES packaging/linux/cryptomath-educator.svg
-        DESTINATION share/icons/hicolor/scalable/apps)
 
 include(CTest)
 if(BUILD_TESTING)

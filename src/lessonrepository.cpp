@@ -4,21 +4,24 @@
 
 #include <QByteArray>
 #include <QFile>
+#include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
+#include <QVariantList>
 
 #include <utility>
 
-using namespace std;
-
 namespace {
+
 struct BuiltInLesson {
     const char *key;
     const char *title;
     const char *resource;
 };
 
+// Граница CMake/Qt-ресурсы → SQL: файлы из resources.qrc вшиваются в исполняемый
+// файл и открываются как ":/lectures/...", затем текст Markdown попадает в lesson.content_md.
 const BuiltInLesson builtInLessons[] = {
     {"algebra", "Алгебраические структуры", ":/lectures/algebra.md"},
     {"modular-arithmetic", "Сравнения по модулю", ":/lectures/modular_arithmetic.md"},
@@ -27,18 +30,30 @@ const BuiltInLesson builtInLessons[] = {
     {"cpp-examples", "Реализация на C++", ":/lectures/cpp_examples.md"}
 };
 
-QString sqlFailure(const QSqlError &cause)
+bool run(QSqlQuery &query, const QString &sql, const QVariantList &binds, QString &error)
 {
-    return Database::userMessage(cause);
+    if (!query.prepare(sql)) {
+        error = Database::userMessage(query.lastError());
+        return false;
+    }
+    for (const QVariant &value : binds) {
+        query.addBindValue(value);
+    }
+    if (!query.exec()) {
+        error = Database::userMessage(query.lastError());
+        return false;
+    }
+    return true;
 }
-}
+
+} // namespace
 
 bool LessonRepository::ensureBuiltInLessons(QString &error) const
 {
     error.clear();
     QSqlDatabase database = Database::instance().connection();
     if (!database.transaction()) {
-        error = sqlFailure(database.lastError());
+        error = Database::userMessage(database.lastError());
         return false;
     }
 
@@ -56,34 +71,28 @@ bool LessonRepository::ensureBuiltInLessons(QString &error) const
             return false;
         }
         QSqlQuery query(database);
-        if (!query.prepare(QStringLiteral(
-                "INSERT INTO lesson (lesson_key, title, content_md, is_builtin) "
-                "VALUES (?, ?, ?, TRUE) ON CONFLICT (lesson_key) DO NOTHING"))) {
+        if (!run(query,
+                 QStringLiteral("INSERT INTO lesson (lesson_key, title, content_md, is_builtin) "
+                                "VALUES (?, ?, ?, TRUE) ON CONFLICT (lesson_key) DO NOTHING"),
+                 {QString::fromUtf8(lesson.key), QString::fromUtf8(lesson.title),
+                  QString::fromUtf8(content)},
+                 error)) {
             database.rollback();
-            error = sqlFailure(query.lastError());
-            return false;
-        }
-        query.addBindValue(QString::fromUtf8(lesson.key));
-        query.addBindValue(QString::fromUtf8(lesson.title));
-        query.addBindValue(QString::fromUtf8(content));
-        if (!query.exec()) {
-            database.rollback();
-            error = sqlFailure(query.lastError());
             return false;
         }
     }
     if (!database.commit()) {
-        error = sqlFailure(database.lastError());
+        error = Database::userMessage(database.lastError());
         database.rollback();
         return false;
     }
     return true;
 }
 
-vector<LessonRecord> LessonRepository::list(QString &error) const
+std::vector<LessonRecord> LessonRepository::list(QString &error) const
 {
     error.clear();
-    vector<LessonRecord> result;
+    std::vector<LessonRecord> result;
     QSqlQuery query(Database::instance().connection());
     if (!query.exec(QStringLiteral(
             "SELECT title, content_md "
@@ -91,14 +100,14 @@ vector<LessonRecord> LessonRepository::list(QString &error) const
             "CASE lesson_key WHEN 'algebra' THEN 1 WHEN 'modular-arithmetic' THEN 2 "
             "WHEN 'primes-euler' THEN 3 WHEN 'euclid-inverse' THEN 4 "
             "WHEN 'cpp-examples' THEN 5 ELSE 100 END, title COLLATE \"C\" ASC, lesson_id ASC"))) {
-        error = sqlFailure(query.lastError());
+        error = Database::userMessage(query.lastError());
         return result;
     }
     while (query.next()) {
         LessonRecord lesson;
         lesson.title = query.value(0).toString();
         lesson.markdown = query.value(1).toString();
-        result.push_back(move(lesson));
+        result.push_back(std::move(lesson));
     }
     return result;
 }
@@ -126,21 +135,16 @@ bool LessonRepository::addImported(const QString &title, const QString &markdown
         return false;
     }
 
+    // Проверка role = 'teacher' в самом SQL не даёт импортировать лекцию под чужим id.
     QSqlQuery query(Database::instance().connection());
-    if (!query.prepare(QStringLiteral(
-            "INSERT INTO lesson (lesson_key, title, content_md, is_builtin, created_by) "
-            "SELECT ?, ?, ?, FALSE, user_id FROM app_user "
-            "WHERE user_id = ? AND role = 'teacher'"))) {
-        error = sqlFailure(query.lastError());
-        return false;
-    }
-    query.addBindValue(QStringLiteral("imported-%1").arg(
-        QUuid::createUuid().toString(QUuid::WithoutBraces)));
-    query.addBindValue(cleanTitle);
-    query.addBindValue(markdown);
-    query.addBindValue(teacherId);
-    if (!query.exec()) {
-        error = sqlFailure(query.lastError());
+    if (!run(query,
+             QStringLiteral("INSERT INTO lesson (lesson_key, title, content_md, is_builtin, created_by) "
+                            "SELECT ?, ?, ?, FALSE, user_id FROM app_user "
+                            "WHERE user_id = ? AND role = 'teacher'"),
+             {QStringLiteral("imported-%1").arg(
+                  QUuid::createUuid().toString(QUuid::WithoutBraces)),
+              cleanTitle, markdown, teacherId},
+             error)) {
         return false;
     }
     if (query.numRowsAffected() != 1) {

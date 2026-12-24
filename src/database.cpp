@@ -1,11 +1,37 @@
 #include "database.h"
 
 #include <QCoreApplication>
+#include <QMap>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
 
-using namespace std;
+namespace {
+
+// Коды SQLSTATE приходят от PostgreSQL через драйвер Qt QPSQL (обёртку над libpq).
+// Пользователю показываем понятное сообщение вместо сырого текста ошибки сервера.
+QString userMessageForCode(const QString &code)
+{
+    static const QMap<QString, QString> messages = {
+        {"28P01", "Не удалось подключиться. Проверьте настройки или обратитесь к администратору."},
+        {"28000", "Не удалось подключиться. Проверьте настройки или обратитесь к администратору."},
+        {"3D000", "Не найдены данные учебной группы. Обратитесь к администратору."},
+        {"42P01", "Приложение не настроено для работы. Обратитесь к администратору."},
+        {"3F000", "Приложение не настроено для работы. Обратитесь к администратору."},
+        {"42501", "Недостаточно прав для выполнения действия. Обратитесь к администратору."},
+        {"23505", "Такая запись уже существует."},
+        {"23503", "Связанная запись недоступна. Обновите страницу и повторите попытку."}
+    };
+    if (messages.contains(code)) {
+        return messages.value(code);
+    }
+    if (code.startsWith("08")) {
+        return "Соединение потеряно. Проверьте подключение и повторите попытку.";
+    }
+    return "Не удалось выполнить действие. Повторите попытку или обратитесь к администратору.";
+}
+
+} // namespace
 
 Database &Database::instance()
 {
@@ -29,6 +55,8 @@ bool Database::open(const ConnectionSettings &settings, QString &error)
         return false;
     }
 
+    // Граница C++/Qt → SQL: QPSQL — это плагин QtSql, который внутри вызывает C-библиотеку
+    // libpq и отправляет SQL-запросы серверу PostgreSQL. Отдельного API-сервера нет.
     if (!QSqlDatabase::isDriverAvailable(QStringLiteral("QPSQL"))) {
         error = QStringLiteral(
             "Не найден компонент подключения к хранилищу данных. "
@@ -50,7 +78,6 @@ bool Database::open(const ConnectionSettings &settings, QString &error)
     mConnection.setDatabaseName(settings.databaseName.trimmed());
     mConnection.setUserName(settings.userName.trimmed());
     mConnection.setPort(settings.port);
-
     if (!settings.password.isEmpty()) {
         mConnection.setPassword(settings.password);
     }
@@ -58,8 +85,7 @@ bool Database::open(const ConnectionSettings &settings, QString &error)
         QStringLiteral("connect_timeout=5;application_name=CryptoMathEducator"));
 
     if (!mConnection.open()) {
-        const QSqlError cause = mConnection.lastError();
-        const QString reason = userMessage(cause);
+        const QString reason = userMessage(mConnection.lastError());
         close();
         error = QStringLiteral("Не удалось подключиться к хранилищу данных. %1\n\n"
                                "Проверьте адрес сервера и учётные данные, либо обратитесь к администратору.")
@@ -77,6 +103,8 @@ bool Database::checkSchema(QString &error) const
         return false;
     }
 
+    // Граница C++ → SQL: схема создаётся скриптом database/schema.sql,
+    // здесь лишь проверяем наличие всех таблиц и колонки role перед работой.
     QSqlQuery query(mConnection);
     if (!query.exec(QStringLiteral(
             "SELECT to_regclass('public.app_user') IS NOT NULL "
@@ -122,27 +150,5 @@ QSqlDatabase Database::connection() const
 
 QString Database::userMessage(const QSqlError &error)
 {
-    const QString code = error.nativeErrorCode();
-    if (code == QStringLiteral("28P01") || code == QStringLiteral("28000")) {
-        return QStringLiteral("Не удалось подключиться. Проверьте настройки или обратитесь к администратору.");
-    }
-    if (code == QStringLiteral("3D000")) {
-        return QStringLiteral("Не найдены данные учебной группы. Обратитесь к администратору.");
-    }
-    if (code == QStringLiteral("42P01") || code == QStringLiteral("3F000")) {
-        return QStringLiteral("Приложение не настроено для работы. Обратитесь к администратору.");
-    }
-    if (code == QStringLiteral("42501")) {
-        return QStringLiteral("Недостаточно прав для выполнения действия. Обратитесь к администратору.");
-    }
-    if (code == QStringLiteral("23505")) {
-        return QStringLiteral("Такая запись уже существует.");
-    }
-    if (code == QStringLiteral("23503")) {
-        return QStringLiteral("Связанная запись недоступна. Обновите страницу и повторите попытку.");
-    }
-    if (code.startsWith(QStringLiteral("08"))) {
-        return QStringLiteral("Соединение потеряно. Проверьте подключение и повторите попытку.");
-    }
-    return QStringLiteral("Не удалось выполнить действие. Повторите попытку или обратитесь к администратору.");
+    return userMessageForCode(error.nativeErrorCode());
 }

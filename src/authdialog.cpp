@@ -11,7 +11,15 @@
 #include <QRegularExpressionValidator>
 #include <QVBoxLayout>
 
-using namespace std;
+#include <map>
+#include <optional>
+
+namespace {
+const char *const linkButtonStyle =
+    "QPushButton { background: transparent; border: none; color: #4d6b5c; "
+    "font-size: 12px; text-align: right; }"
+    "QPushButton:hover { color: #1d5c40; text-decoration: underline; }";
+} // namespace
 
 AuthDialog::AuthDialog(QWidget *parent)
     : QDialog(parent)
@@ -83,10 +91,7 @@ AuthDialog::AuthDialog(QWidget *parent)
     mStudentModeButton = new QPushButton(this);
     mTeacherModeButton = new QPushButton(this);
     mTeacherModeButton->setFlat(true);
-    mTeacherModeButton->setStyleSheet(QStringLiteral(
-        "QPushButton { background: transparent; border: none; color: #4d6b5c; "
-        "font-size: 12px; text-align: right; }"
-        "QPushButton:hover { color: #1d5c40; text-decoration: underline; }"));
+    mTeacherModeButton->setStyleSheet(QStringLiteral(linkButtonStyle));
     mConnectionSettingsButton = new QPushButton(
         QStringLiteral("Настройки подключения к базе"), this);
     mConnectionSettingsButton->setFlat(true);
@@ -132,9 +137,7 @@ AuthDialog::AuthDialog(QWidget *parent)
     updateMode();
     if (!mSetupError.isEmpty()) {
         showError(mSetupError);
-        mSubmitButton->setEnabled(false);
-        mStudentModeButton->setEnabled(false);
-        mTeacherModeButton->setEnabled(false);
+        setInputsEnabled(false);
     }
     mUsernameEdit->setFocus();
     adjustSize();
@@ -145,6 +148,13 @@ User AuthDialog::authenticatedUser() const
     return mUser;
 }
 
+void AuthDialog::setInputsEnabled(bool enabled)
+{
+    mSubmitButton->setEnabled(enabled);
+    mStudentModeButton->setEnabled(enabled);
+    mTeacherModeButton->setEnabled(enabled);
+}
+
 void AuthDialog::toggleStudentMode()
 {
     if (mMode == Mode::TeacherLogin || mMode == Mode::TeacherRegistration) {
@@ -152,8 +162,7 @@ void AuthDialog::toggleStudentMode()
     }
     mMode = mMode == Mode::StudentRegistration ? Mode::StudentLogin
                                                   : Mode::StudentRegistration;
-    mErrorLabel->clear();
-    mErrorLabel->setVisible(false);
+    showError({});
     updateMode();
 }
 
@@ -164,48 +173,52 @@ void AuthDialog::toggleTeacherMode()
     } else {
         mMode = mTeacherExists ? Mode::TeacherLogin : Mode::TeacherRegistration;
     }
-    mErrorLabel->clear();
-    mErrorLabel->setVisible(false);
+    showError({});
     updateMode();
 }
 
 void AuthDialog::updateMode()
 {
+    // Тексты для четырёх режимов удобнее задать таблицей, чем вложенными тернарными операторами.
+    struct ModeText {
+        const char *submit;
+        const char *studentToggle;
+        const char *hint;
+    };
+    static const std::map<Mode, ModeText> texts = {
+        {Mode::StudentLogin,
+         {"Войти как студент", "Новый аккаунт студента",
+          "Введите логин и пароль для входа в профиль студента."}},
+        {Mode::StudentRegistration,
+         {"Зарегистрироваться как студент", "Уже есть аккаунт? Войти",
+          "Создайте профиль студента. Логин: латинские буквы, цифры, «_», «.» и «-». "
+          "Пароль хранится в защищённом виде."}},
+        {Mode::TeacherLogin,
+         {"Войти как преподаватель", "Новый аккаунт студента",
+          "Введите логин и пароль преподавателя."}},
+        {Mode::TeacherRegistration,
+         {"Создать аккаунт преподавателя", "Новый аккаунт студента",
+          "Создайте единственный аккаунт преподавателя для учебной группы. "
+          "Нужен одноразовый код администратора; если он задан при подключении к базе, "
+          "поле уже заполнено."}}
+    };
     const bool teacherMode = mMode == Mode::TeacherLogin || mMode == Mode::TeacherRegistration;
     const bool registrationMode = mMode == Mode::StudentRegistration ||
-                                 mMode == Mode::TeacherRegistration;
+                                  mMode == Mode::TeacherRegistration;
     const bool teacherRegistration = mMode == Mode::TeacherRegistration;
+    const ModeText &text = texts.at(mMode);
+
     mConfirmationEdit->setVisible(registrationMode);
     mSetupCodeEdit->setVisible(teacherRegistration);
-    mSubmitButton->setText(registrationMode
-        ? (teacherRegistration ? QStringLiteral("Создать аккаунт преподавателя")
-                               : QStringLiteral("Зарегистрироваться как студент"))
-        : (teacherMode ? QStringLiteral("Войти как преподаватель")
-                       : QStringLiteral("Войти как студент")));
+    mSubmitButton->setText(QString::fromUtf8(text.submit));
     mStudentModeButton->setVisible(!teacherMode);
-    mStudentModeButton->setText(mMode == Mode::StudentRegistration
-        ? QStringLiteral("Уже есть аккаунт? Войти")
-        : QStringLiteral("Новый аккаунт студента"));
+    mStudentModeButton->setText(QString::fromUtf8(text.studentToggle));
     mTeacherModeButton->setText(teacherMode
         ? (mFirstRun ? QStringLiteral("Назад к регистрации студента")
                       : QStringLiteral("Назад ко входу студента"))
         : (mTeacherExists ? QStringLiteral("Войти как преподаватель")
                            : QStringLiteral("Создать аккаунт преподавателя")));
-
-    if (teacherRegistration) {
-        mHint->setText(QStringLiteral(
-            "Создайте единственный аккаунт преподавателя для учебной группы. "
-            "Нужен одноразовый код администратора; если он задан при подключении к базе, "
-            "поле уже заполнено."));
-    } else if (mMode == Mode::TeacherLogin) {
-        mHint->setText(QStringLiteral("Введите логин и пароль преподавателя."));
-    } else if (mMode == Mode::StudentRegistration) {
-        mHint->setText(QStringLiteral(
-            "Создайте профиль студента. Логин: латинские буквы, цифры, «_», «.» и «-». "
-            "Пароль хранится в защищённом виде."));
-    } else {
-        mHint->setText(QStringLiteral("Введите логин и пароль для входа в профиль студента."));
-    }
+    mHint->setText(QString::fromUtf8(text.hint));
 }
 
 void AuthDialog::openConnectionSettings()
@@ -225,9 +238,7 @@ void AuthDialog::openConnectionSettings()
     if (!database.open(previous, error) || !database.checkSchema(error)) {
         database.close();
         showError(QStringLiteral("Не удалось восстановить подключение. %1").arg(error));
-        mSubmitButton->setEnabled(false);
-        mStudentModeButton->setEnabled(false);
-        mTeacherModeButton->setEnabled(false);
+        setInputsEnabled(false);
         return;
     }
     refreshDatabaseState();
@@ -237,20 +248,11 @@ void AuthDialog::refreshDatabaseState()
 {
     QString error;
     bool hasAccounts = false;
-    if (!mAuthService.hasAccounts(hasAccounts, error)) {
-        showError(error);
-        mSubmitButton->setEnabled(false);
-        mStudentModeButton->setEnabled(false);
-        mTeacherModeButton->setEnabled(false);
-        return;
-    }
-
     bool hasTeacher = false;
-    if (!mAuthService.hasTeacher(hasTeacher, error)) {
+    if (!mAuthService.hasAccounts(hasAccounts, error) ||
+        !mAuthService.hasTeacher(hasTeacher, error)) {
         showError(error);
-        mSubmitButton->setEnabled(false);
-        mStudentModeButton->setEnabled(false);
-        mTeacherModeButton->setEnabled(false);
+        setInputsEnabled(false);
         return;
     }
 
@@ -265,23 +267,19 @@ void AuthDialog::refreshDatabaseState()
     mConfirmationEdit->clear();
     mMode = mFirstRun ? Mode::StudentRegistration : Mode::StudentLogin;
     updateMode();
-    mSubmitButton->setEnabled(true);
-    mStudentModeButton->setEnabled(true);
-    mTeacherModeButton->setEnabled(true);
-    mErrorLabel->clear();
-    mErrorLabel->setVisible(false);
+    setInputsEnabled(true);
+    showError({});
 }
 
 void AuthDialog::showError(const QString &text)
 {
     mErrorLabel->setText(text);
-    mErrorLabel->setVisible(true);
+    mErrorLabel->setVisible(!text.isEmpty());
 }
 
 void AuthDialog::submit()
 {
-    mErrorLabel->clear();
-    mErrorLabel->setVisible(false);
+    showError({});
     const QString username = mUsernameEdit->text().trimmed();
     const QString password = mPasswordEdit->text();
     const bool teacherRegistration = mMode == Mode::TeacherRegistration;
@@ -308,7 +306,7 @@ void AuthDialog::submit()
         }
     } else {
         QString error;
-        const optional<User> user = mAuthService.authenticate(username, password, error);
+        const std::optional<User> user = mAuthService.authenticate(username, password, error);
         if (!error.isEmpty()) {
             showError(error);
             return;

@@ -22,13 +22,23 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <random>
 #include <set>
 #include <utility>
 
-using namespace std;
-
 namespace {
+
+const ExerciseStrategy *strategyAt(int index)
+{
+    const std::vector<const ExerciseStrategy *> strategies =
+        ExerciseRegistry::instance().strategies();
+    if (index < 0 || index >= static_cast<int>(strategies.size())) {
+        return nullptr;
+    }
+    return strategies.at(static_cast<std::size_t>(index));
+}
+
 class ManualExerciseDialog final : public QDialog {
 public:
     explicit ManualExerciseDialog(const ExerciseStrategy *strategy, QWidget *parent = nullptr)
@@ -54,13 +64,14 @@ public:
         mError->setObjectName(QStringLiteral("warningLabel"));
         mError->setWordWrap(true);
         layout->addWidget(mError);
+
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
         connect(buttons, &QDialogButtonBox::accepted, this, [this] {
-            map<string, string> values;
+            std::map<std::string, std::string> values;
             for (const auto &entry : mFields) {
                 values[entry.first] = entry.second->text().trimmed().toStdString();
             }
-            string error;
+            std::string error;
             if (!mStrategy->buildData(values, mData, error)) {
                 mError->setText(QString::fromUtf8(error.c_str()));
                 return;
@@ -78,20 +89,12 @@ public:
 
 private:
     const ExerciseStrategy *mStrategy = nullptr;
-    map<string, QLineEdit *> mFields;
+    std::map<std::string, QLineEdit *> mFields;
     ExerciseData mData;
     QLabel *mError = nullptr;
 };
 
-const ExerciseStrategy *strategyAt(int index)
-{
-    const vector<const ExerciseStrategy *> strategies = ExerciseRegistry::instance().strategies();
-    if (index < 0 || index >= static_cast<int>(strategies.size())) {
-        return nullptr;
-    }
-    return strategies.at(static_cast<std::size_t>(index));
-}
-}
+} // namespace
 
 TestBuilderDialog::TestBuilderDialog(QWidget *parent)
     : QDialog(parent)
@@ -117,6 +120,7 @@ TestBuilderDialog::TestBuilderDialog(QWidget *parent)
     form->addRow(QStringLiteral("Число вариантов:"), mVariantCount);
     form->addRow(QStringLiteral("Сложность случайных заданий (1–5):"), mDifficulty);
     layout->addLayout(form);
+
     auto *difficultyHint = new QLabel(
         QStringLiteral("Сложность растёт за счёт диапазонов операндов и модулей, "
                        "показателя степени, числа простых множителей для φ(n), "
@@ -191,7 +195,8 @@ void TestBuilderDialog::addManualQuestion()
 
 void TestBuilderDialog::chooseType(bool random)
 {
-    const vector<const ExerciseStrategy *> strategies = ExerciseRegistry::instance().strategies();
+    const std::vector<const ExerciseStrategy *> strategies =
+        ExerciseRegistry::instance().strategies();
     QStringList labels;
     for (const ExerciseStrategy *strategy : strategies) {
         labels << QString::fromUtf8(strategy->label().c_str());
@@ -203,14 +208,13 @@ void TestBuilderDialog::chooseType(bool random)
     if (!accepted) {
         return;
     }
-    const int index = labels.indexOf(selected);
-    const ExerciseStrategy *strategy = strategyAt(index);
+    const ExerciseStrategy *strategy = strategyAt(labels.indexOf(selected));
     if (!strategy) {
         return;
     }
     ExerciseSpec question;
     question.type = strategy->id();
-    bool randomQuestion = random;
+    const bool randomQuestion = random;
     if (randomQuestion) {
         question.data = strategy->generate(mDifficulty->value(),
                                            QRandomGenerator::global()->generate());
@@ -221,7 +225,7 @@ void TestBuilderDialog::chooseType(bool random)
         }
         question.data = dialog.data();
     }
-    mQuestions.push_back({::move(question), randomQuestion});
+    mQuestions.push_back({std::move(question), randomQuestion});
     refreshTable();
 }
 
@@ -268,8 +272,8 @@ bool TestBuilderDialog::finalizeDefinition()
         return false;
     }
     if (mVariantCount->value() > 1 &&
-        none_of(mQuestions.begin(), mQuestions.end(),
-                [](const BuilderQuestion &question) { return question.random; })) {
+        std::none_of(mQuestions.begin(), mQuestions.end(),
+                     [](const BuilderQuestion &question) { return question.random; })) {
         QMessageBox::warning(this, QStringLiteral("Варианты теста"),
             QStringLiteral("Чтобы варианты отличались, добавьте хотя бы одно случайное задание. "
                            "Введённые вручную задания повторяются во всех вариантах."));
@@ -279,19 +283,22 @@ bool TestBuilderDialog::finalizeDefinition()
     mDefinition.title = title;
     mDefinition.variants.clear();
     const std::uint32_t baseSeed = QRandomGenerator::global()->generate();
-    vector<set<ExerciseData>> generatedByVariant(mQuestions.size());
+    std::vector<std::set<ExerciseData>> generatedByVariant(mQuestions.size());
     for (int variantIndex = 0; variantIndex < mVariantCount->value(); ++variantIndex) {
         AssessmentVariant variant;
         for (std::size_t questionIndex = 0; questionIndex < mQuestions.size(); ++questionIndex) {
             const BuilderQuestion &source = mQuestions[questionIndex];
             ExerciseSpec generated = source.question;
             if (source.random) {
-                const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(source.question.type);
+                const ExerciseStrategy *strategy =
+                    ExerciseRegistry::instance().find(source.question.type);
                 if (!strategy) {
                     QMessageBox::warning(this, QStringLiteral("Состав теста"),
                                          QStringLiteral("Для одного из заданий нет обработчика."));
                     return false;
                 }
+                // Пробуем разные сиды, пока не получим условие, не повторяющееся
+                // в других вариантах на этой же позиции.
                 bool foundUniqueCondition = false;
                 for (std::uint32_t attempt = 0; attempt < 512; ++attempt) {
                     const std::uint32_t seed = baseSeed +
@@ -299,7 +306,7 @@ bool TestBuilderDialog::finalizeDefinition()
                         static_cast<std::uint32_t>(questionIndex) * 131u + attempt * 104729u;
                     ExerciseData candidate = strategy->generate(mDifficulty->value(), seed);
                     if (generatedByVariant[questionIndex].insert(candidate).second) {
-                        generated.data = ::move(candidate);
+                        generated.data = std::move(candidate);
                         foundUniqueCondition = true;
                         break;
                     }
@@ -311,11 +318,11 @@ bool TestBuilderDialog::finalizeDefinition()
                     return false;
                 }
             }
-            variant.questions.push_back(::move(generated));
+            variant.questions.push_back(std::move(generated));
         }
-        mt19937 generator(baseSeed + static_cast<std::uint32_t>(variantIndex) * 104729u);
-        shuffle(variant.questions.begin(), variant.questions.end(), generator);
-        mDefinition.variants.push_back(::move(variant));
+        std::mt19937 generator(baseSeed + static_cast<std::uint32_t>(variantIndex) * 104729u);
+        std::shuffle(variant.questions.begin(), variant.questions.end(), generator);
+        mDefinition.variants.push_back(std::move(variant));
     }
     return true;
 }
