@@ -22,7 +22,7 @@
 using namespace std;
 
 MainWindow::MainWindow(User user, QWidget *parent)
-    : QMainWindow(parent), mUser(std::move(user))
+    : QMainWindow(parent), mUser(::move(user))
 {
     const QString role = mUser.role == UserRole::Teacher
         ? QString("преподаватель") : QString("студент");

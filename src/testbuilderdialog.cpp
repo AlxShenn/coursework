@@ -227,7 +227,7 @@ void TestBuilderDialog::chooseType(bool random)
         }
         question.data = dialog.data();
     }
-    mQuestions.push_back({std::move(question), randomQuestion});
+    mQuestions.push_back({::move(question), randomQuestion});
     refreshTable();
 }
 
@@ -325,7 +325,7 @@ bool TestBuilderDialog::finalizeDefinition()
                         static_cast<uint32_t>(questionIndex) * 131u + attempt * 104729u;
                     ExerciseData candidate = strategy->generate(mDifficulty->value(), seed);
                     if (generatedByVariant[questionIndex].insert(candidate).second) {
-                        generated.data = std::move(candidate);
+                        generated.data = ::move(candidate);
                         foundUniqueCondition = true;
                         break;
                     }
@@ -337,11 +337,11 @@ bool TestBuilderDialog::finalizeDefinition()
                     return false;
                 }
             }
-            variant.questions.push_back(std::move(generated));
+            variant.questions.push_back(::move(generated));
         }
         mt19937 generator(baseSeed + static_cast<uint32_t>(variantIndex) * 104729u);
         shuffle(variant.questions.begin(), variant.questions.end(), generator);
-        mDefinition.variants.push_back(std::move(variant));
+        mDefinition.variants.push_back(::move(variant));
     }
     return true;
 }
