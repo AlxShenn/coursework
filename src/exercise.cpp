@@ -12,8 +12,6 @@
 
 using namespace std;
 
-namespace {
-
 // Убираем пробелы по краям текстового поля ввода.
 // Пишем подробно: так сразу видно, где обрезается начало, а где конец.
 string trim(const string &text)
@@ -453,8 +451,6 @@ public:
         return result;
     }
 };
-
-} // namespace
 
 ExerciseRegistry::ExerciseRegistry()
 {

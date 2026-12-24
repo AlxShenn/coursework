@@ -9,7 +9,6 @@
 
 using namespace std;
 
-namespace {
 const char *const windowColor = "#f3faf5";
 const char *const panelColor = "#e7f3ea";
 const char *const borderColor = "#a9cdb8";
@@ -17,7 +16,6 @@ const char *const textColor = "#17352a";
 const char *const mutedColor = "#4d6b5c";
 const char *const accentColor = "#357c55";
 const char *const accentHoverColor = "#2c6d4b";
-} // namespace
 
 void Theme::apply(QApplication &app)
 {

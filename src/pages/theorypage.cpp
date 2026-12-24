@@ -19,7 +19,6 @@
 
 using namespace std;
 
-namespace {
 QString suggestedMarkdownFileName(const QString &title)
 {
     QString name = title.trimmed();
@@ -36,7 +35,6 @@ QString suggestedMarkdownFileName(const QString &title)
         name += QString(".md");
     }
     return name;
-}
 }
 
 TheoryPage::TheoryPage(User user, QWidget *parent)

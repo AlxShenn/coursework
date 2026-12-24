@@ -28,8 +28,6 @@
 
 using namespace std;
 
-namespace {
-
 class TestRunDialog : public QDialog {
 public:
     explicit TestRunDialog(const TestSession &session, QWidget *parent = nullptr)
@@ -194,8 +192,6 @@ void showDetailedResult(QWidget *parent, const StudentAssessmentResult &result,
     layout->addWidget(buttons);
     dialog.exec();
 }
-
-} // namespace
 
 AssessmentPage::AssessmentPage(User user, QWidget *parent)
     : QWidget(parent), mUser(::move(user))

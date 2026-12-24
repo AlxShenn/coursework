@@ -19,7 +19,6 @@
 
 using namespace std;
 
-namespace {
 // Меняем objectName, чтобы QSS из theme.cpp перекрасил подсказку;
 // unpolish/polish заставляет Qt пересчитать стиль без пересоздания виджета.
 void setFeedbackStyle(QLabel *label, const QString &objectName)
@@ -34,7 +33,6 @@ void clearFeedback(QLabel *label)
     setFeedbackStyle(label, QString("hint"));
     label->clear();
 }
-} // namespace
 
 PracticePage::PracticePage(QWidget *parent)
     : QWidget(parent)

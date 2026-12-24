@@ -16,12 +16,10 @@
 
 using namespace std;
 
-namespace {
 const char *const linkButtonStyle =
     "QPushButton { background: transparent; border: none; color: #4d6b5c; "
     "font-size: 12px; text-align: right; }"
     "QPushButton:hover { color: #1d5c40; text-decoration: underline; }";
-} // namespace
 
 AuthDialog::AuthDialog(QWidget *parent)
     : QDialog(parent)
