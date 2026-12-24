@@ -34,11 +34,20 @@ int main(int argc, char *argv[])
         if (connectionDialog.exec() != QDialog::Accepted) {
             return 0;
         }
-    } else if (!database.open(settings, error) || !database.checkSchema(error)) {
+    } else if (!database.open(settings, error)) {
         database.close();
         ConnectionDialog connectionDialog(settings, error);
         if (connectionDialog.exec() != QDialog::Accepted) {
             return 0;
+        }
+    } else {
+        error = database.checkSchema();
+        if (!error.isEmpty()) {
+            database.close();
+            ConnectionDialog connectionDialog(settings, error);
+            if (connectionDialog.exec() != QDialog::Accepted) {
+                return 0;
+            }
         }
     }
 

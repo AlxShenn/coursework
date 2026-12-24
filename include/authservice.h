@@ -18,4 +18,9 @@ public:
                          QString &error) const;
     optional<User> authenticate(const QString &username, const QString &password,
                                      QString &error) const;
+
+private:
+    // Один запрос EXISTS для обоих публичных проверок; роль передаётся параметром,
+    // а не подставляется в текст SQL.
+    bool accountExists(const QString &condition, bool &result, QString &error) const;
 };

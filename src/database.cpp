@@ -98,12 +98,10 @@ bool Database::open(const ConnectionSettings &settings, QString &error)
     return true;
 }
 
-bool Database::checkSchema(QString &error) const
+QString Database::checkSchema() const
 {
-    error.clear();
     if (!mConnection.isOpen()) {
-        error = QString("Нет соединения с хранилищем данных. Обратитесь к администратору.");
-        return false;
+        return QString("Нет соединения с хранилищем данных. Обратитесь к администратору.");
     }
 
     // Граница C++ → SQL: схема создаётся скриптом database/schema.sql,
@@ -119,15 +117,13 @@ bool Database::checkSchema(QString &error) const
             "AND to_regclass('public.assessment_answer') IS NOT NULL "
             "AND EXISTS (SELECT 1 FROM information_schema.columns "
             "WHERE table_schema = 'public' AND table_name = 'app_user' AND column_name = 'role')"))) {
-        error = userMessage(query.lastError());
-        return false;
+        return userMessage(query.lastError());
     }
     if (!query.next() || !query.value(0).toBool()) {
-        error = QString(
+        return QString(
             "Приложение не настроено для работы. Обратитесь к администратору.");
-        return false;
     }
-    return true;
+    return QString();
 }
 
 void Database::close()

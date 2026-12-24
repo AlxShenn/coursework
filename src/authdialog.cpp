@@ -247,7 +247,14 @@ void AuthDialog::openConnectionSettings()
         return;
     }
     QString error;
-    if (!database.open(previous, error) || !database.checkSchema(error)) {
+    if (!database.open(previous, error)) {
+        database.close();
+        showError(QString("Не удалось восстановить подключение. %1").arg(error));
+        setInputsEnabled(false);
+        return;
+    }
+    error = database.checkSchema();
+    if (!error.isEmpty()) {
         database.close();
         showError(QString("Не удалось восстановить подключение. %1").arg(error));
         setInputsEnabled(false);

@@ -134,15 +134,9 @@ void TheoryPage::importLesson()
     if (mUser.role != UserRole::Teacher) {
         return;
     }
-    const QString path = QFileDialog::getOpenFileName(
-        this, QString("Импорт лекции Markdown"), QString(),
-        QString("Markdown (*.md)"));
+    const QString path = chooseMarkdownFile(
+        QString("Импорт лекции"), QString(), false);
     if (path.isEmpty()) {
-        return;
-    }
-    if (QFileInfo(path).suffix().compare(QString("md"), Qt::CaseInsensitive) != 0) {
-        QMessageBox::warning(this, QString("Импорт лекции"),
-                             QString("Выберите файл с расширением .md."));
         return;
     }
 
@@ -169,9 +163,9 @@ void TheoryPage::importLesson()
     }
 
     const QString title = QFileInfo(path).completeBaseName().trimmed();
-    QString error;
-    if (!mRepository.addImported(title, markdown, mUser.id, error)) {
-        QMessageBox::warning(this, QString("Импорт лекции"), error);
+    const QString importError = mRepository.addImported(title, markdown, mUser.id);
+    if (!importError.isEmpty()) {
+        QMessageBox::warning(this, QString("Импорт лекции"), importError);
         return;
     }
     refresh();
@@ -198,19 +192,13 @@ void TheoryPage::exportLesson()
     }
 
     const LessonRecord &lesson = mLessons.at(static_cast<size_t>(row));
-    QString path = QFileDialog::getSaveFileName(
-        this, QString("Экспорт лекции Markdown"),
-        suggestedMarkdownFileName(lesson.title), QString("Markdown (*.md)"));
+    QString path = chooseMarkdownFile(
+        QString("Экспорт лекции"), suggestedMarkdownFileName(lesson.title), true);
     if (path.isEmpty()) {
         return;
     }
-    const QString suffix = QFileInfo(path).suffix();
-    if (suffix.isEmpty()) {
+    if (QFileInfo(path).suffix().isEmpty()) {
         path += QString(".md");
-    } else if (suffix.compare(QString("md"), Qt::CaseInsensitive) != 0) {
-        QMessageBox::warning(this, QString("Экспорт лекции"),
-                             QString("Укажите для файла расширение .md."));
-        return;
     }
 
     QSaveFile file(path);
@@ -227,4 +215,33 @@ void TheoryPage::exportLesson()
     }
     QMessageBox::information(this, QString("Экспорт лекции"),
                              QString("Лекция сохранена в файл:\n%1").arg(path));
+}
+
+QString TheoryPage::chooseMarkdownFile(const QString &title, const QString &defaultName,
+                                       bool forSaving)
+{
+    // Диалог открытия требует явного .md, а при сохранении расширение может
+    // отсутствовать — тогда его добавит вызывающий код.
+    const QString dialogTitle = QString("%1 Markdown").arg(title);
+    QString path;
+    if (forSaving) {
+        path = QFileDialog::getSaveFileName(this, dialogTitle, defaultName,
+                                            QString("Markdown (*.md)"));
+    } else {
+        path = QFileDialog::getOpenFileName(this, dialogTitle, QString(),
+                                            QString("Markdown (*.md)"));
+    }
+    if (path.isEmpty()) {
+        return QString();
+    }
+    const QString suffix = QFileInfo(path).suffix();
+    if (!suffix.isEmpty() && suffix.compare(QString("md"), Qt::CaseInsensitive) != 0) {
+        QString advice = QString("Выберите файл с расширением .md.");
+        if (forSaving) {
+            advice = QString("Укажите для файла расширение .md.");
+        }
+        QMessageBox::warning(this, title, advice);
+        return QString();
+    }
+    return path;
 }

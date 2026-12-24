@@ -15,7 +15,8 @@ public:
     static Database &instance();
 
     bool open(const ConnectionSettings &settings, QString &error);
-    bool checkSchema(QString &error) const;
+    // Возвращает текст ошибки (пустая строка = схема в порядке).
+    QString checkSchema() const;
     void close();
     bool isOpen() const;
     QSqlDatabase connection() const;
