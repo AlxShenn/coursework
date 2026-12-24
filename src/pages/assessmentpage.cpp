@@ -102,9 +102,17 @@ void setupTable(QTableWidget *table, const QStringList &headers, bool stretchSec
     table->setAlternatingRowColors(true);
     table->verticalHeader()->setVisible(false);
     for (int column = 0; column < headers.size(); ++column) {
-        table->horizontalHeader()->setSectionResizeMode(
-            column, column == 1 || (stretchSecondColumn && column == 2)
-                        ? QHeaderView::Stretch : QHeaderView::ResizeToContents);
+        bool stretch = false;
+        if (column == 1) {
+            stretch = true;
+        } else if (stretchSecondColumn && column == 2) {
+            stretch = true;
+        }
+        if (stretch) {
+            table->horizontalHeader()->setSectionResizeMode(column, QHeaderView::Stretch);
+        } else {
+            table->horizontalHeader()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
+        }
     }
 }
 
@@ -158,10 +166,17 @@ void showDetailedResult(QWidget *parent, const StudentAssessmentResult &result,
         table->setItem(row, 1, new QTableWidgetItem(question.statement));
         table->setItem(row, 2, new QTableWidgetItem(
             question.submittedAnswer.isEmpty() ? QString("—") : question.submittedAnswer));
-        auto *status = new QTableWidgetItem(question.correct
-            ? QString("Верно") : QString("Неверно"));
-        status->setForeground(QBrush(QColor(question.correct ? QString("#1b5e20")
-                                                              : QString("#b00020"))));
+        QString statusText;
+        QString statusColor;
+        if (question.correct) {
+            statusText = QString("Верно");
+            statusColor = QString("#1b5e20");
+        } else {
+            statusText = QString("Неверно");
+            statusColor = QString("#b00020");
+        }
+        auto *status = new QTableWidgetItem(statusText);
+        status->setForeground(QBrush(QColor(statusColor)));
         status->setTextAlignment(Qt::AlignCenter);
         table->setItem(row, 3, status);
     }
@@ -269,11 +284,16 @@ void AssessmentPage::refresh()
         mTable->setItem(row, 2, new QTableWidgetItem(
             test.createdAt.toLocalTime().toString(QString("dd.MM.yyyy HH:mm"))));
         mTable->setItem(row, 3, new QTableWidgetItem(QString::number(test.variantCount)));
-        const QString state = mUser.role == UserRole::Teacher
-            ? QString("Сдано работ: %1").arg(test.attempts)
-            : (test.builtIn
-                ? QString("Попыток: %1").arg(test.attempts)
-                : (test.attempts > 0 ? QString("Сдано") : QString("Ожидает сдачи")));
+        QString state;
+        if (mUser.role == UserRole::Teacher) {
+            state = QString("Сдано работ: %1").arg(test.attempts);
+        } else if (test.builtIn) {
+            state = QString("Попыток: %1").arg(test.attempts);
+        } else if (test.attempts > 0) {
+            state = QString("Сдано");
+        } else {
+            state = QString("Ожидает сдачи");
+        }
         mTable->setItem(row, 4, new QTableWidgetItem(state));
     }
     mStartButton->setEnabled(false);

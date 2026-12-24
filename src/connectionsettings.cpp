@@ -31,8 +31,10 @@ QString environmentOrSetting(const QSettings &store, const char *environmentName
                              const QString &settingKey, const QString &defaultValue)
 {
     const QString environmentValue = qEnvironmentVariable(environmentName);
-    return environmentValue.isEmpty() ? store.value(settingKey, defaultValue).toString()
-                                      : environmentValue;
+    if (!environmentValue.isEmpty()) {
+        return environmentValue;
+    }
+    return store.value(settingKey, defaultValue).toString();
 }
 
 // Граница C++/Qt → libpq: файл .pgpass имеет формат host:port:db:user:password,

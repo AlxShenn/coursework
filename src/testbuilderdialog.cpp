@@ -248,14 +248,26 @@ void TestBuilderDialog::refreshTable()
         const BuilderQuestion &item = mQuestions.at(static_cast<size_t>(row));
         const ExerciseStrategy *strategy = ExerciseRegistry::instance().find(item.question.type);
         mQuestionsTable->setItem(row, 0, new QTableWidgetItem(QString::number(row + 1)));
-        mQuestionsTable->setItem(row, 1, new QTableWidgetItem(
-            strategy ? QString::fromUtf8(strategy->label().c_str()) : QString("Неизвестно")));
-        mQuestionsTable->setItem(row, 2, new QTableWidgetItem(
-            item.random ? QString("Условие будет создано отдельно для каждого варианта")
-                        : (strategy ? QString::fromUtf8(
-                               strategy->statement(item.question.data).c_str()) : QString())));
-        mQuestionsTable->setItem(row, 3, new QTableWidgetItem(
-            item.random ? QString("Случайное") : QString("Вручную")));
+        QString typeLabel;
+        QString conditionText;
+        QString sourceLabel;
+        if (item.random) {
+            typeLabel = strategy ? QString::fromUtf8(strategy->label().c_str()) : QString("Неизвестно");
+            conditionText = QString("Условие будет создано отдельно для каждого варианта");
+            sourceLabel = QString("Случайное");
+        } else {
+            if (strategy) {
+                typeLabel = QString::fromUtf8(strategy->label().c_str());
+                conditionText = QString::fromUtf8(strategy->statement(item.question.data).c_str());
+            } else {
+                typeLabel = QString("Неизвестно");
+                conditionText = QString();
+            }
+            sourceLabel = QString("Вручную");
+        }
+        mQuestionsTable->setItem(row, 1, new QTableWidgetItem(typeLabel));
+        mQuestionsTable->setItem(row, 2, new QTableWidgetItem(conditionText));
+        mQuestionsTable->setItem(row, 3, new QTableWidgetItem(sourceLabel));
     }
 }
 
@@ -273,9 +285,14 @@ bool TestBuilderDialog::finalizeDefinition()
                              QString("Добавьте хотя бы одно задание."));
         return false;
     }
-    if (mVariantCount->value() > 1 &&
-        none_of(mQuestions.begin(), mQuestions.end(),
-                     [](const BuilderQuestion &question) { return question.random; })) {
+    bool hasRandomQuestion = false;
+    for (const BuilderQuestion &question : mQuestions) {
+        if (question.random) {
+            hasRandomQuestion = true;
+            break;
+        }
+    }
+    if (mVariantCount->value() > 1 && !hasRandomQuestion) {
         QMessageBox::warning(this, QString("Варианты теста"),
             QString("Чтобы варианты отличались, добавьте хотя бы одно случайное задание. "
                            "Введённые вручную задания повторяются во всех вариантах."));
